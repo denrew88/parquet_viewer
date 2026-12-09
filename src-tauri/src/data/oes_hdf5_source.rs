@@ -205,6 +205,7 @@ impl OesHdf5Source {
             },
             column_count: columns.len(),
             row_group_count: 0,
+            column_labels: None,
             columns,
             row_groups: Vec::new(),
             csv_metadata: None,

@@ -138,6 +138,19 @@ impl ParquetSource {
         let builder = ParquetRecordBatchReaderBuilder::try_new(file)
             .map_err(|error| DataError::invalid_parquet(path, error))?;
         let arrow_schema = builder.schema().clone();
+        let mut original_labels = HashSet::new();
+        let normalized_labels = arrow_schema
+            .fields()
+            .iter()
+            .any(|field| field.name().is_empty() || !original_labels.insert(field.name()));
+        let column_labels = normalized_labels.then(|| {
+            arrow_schema
+                .fields()
+                .iter()
+                .enumerate()
+                .map(|(index, field)| (format!("_dv_col_{index}"), field.name().clone()))
+                .collect::<BTreeMap<_, _>>()
+        });
         let parquet_metadata = builder.metadata();
         let row_count = u64::try_from(parquet_metadata.file_metadata().num_rows())
             .map_err(|_| DataError::invalid_parquet(path, "negative row count"))?;
@@ -148,7 +161,11 @@ impl ParquetSource {
             .iter()
             .enumerate()
             .map(|(index, field)| ColumnSchema {
-                name: field.name().clone(),
+                name: if normalized_labels {
+                    format!("_dv_col_{index}")
+                } else {
+                    field.name().clone()
+                },
                 logical_type: field.data_type().to_string(),
                 value_logical_type: dictionary_value_data_type(field.data_type()).to_string(),
                 nullable: field.is_nullable(),
@@ -308,6 +325,7 @@ impl ParquetSource {
                 message: None,
             },
             column_count: columns.len(),
+            column_labels,
             row_group_count: parquet_metadata.num_row_groups(),
             columns,
             format_details: parquet_format_details(&row_groups),
@@ -1072,6 +1090,34 @@ struct ParquetQueryProvider {
 }
 
 impl QueryInputProvider for ParquetQueryProvider {
+    fn sql_input_columns(
+        &self,
+        source: &QuerySourceSpec,
+    ) -> Result<Vec<super::SqlInputColumn>, DataError> {
+        Ok(source.columns.iter().enumerate().map(|(index,column)|{
+            let label=self.source.summary.column_labels.as_ref().and_then(|labels|labels.get(&column.name)).unwrap_or(&column.name);
+            super::SqlInputColumn{source_index:index,original_name:label.clone(),sql_type:column.logical_type.clone(),nullable:column.nullable,expression:format!("p.{}",query_quote_identifier(&format!("__sql_pos_{index}"))),warning:column.logical_type.starts_with("Duration").then(||format!("{}: SQL exposes duration as BIGINT in its original {} unit, not INTERVAL.",label,column.logical_type))}
+        }).collect())
+    }
+    fn sql_name_mode_issue(&self, source: &QuerySourceSpec) -> Option<String> {
+        let mut seen = HashSet::new();
+        for column in &source.columns {
+            let label = self
+                .source
+                .summary
+                .column_labels
+                .as_ref()
+                .and_then(|labels| labels.get(&column.name))
+                .unwrap_or(&column.name);
+            if crate::domain::sql_text_is_blank(label) {
+                return Some("An original column name is blank.".into());
+            }
+            if !seen.insert(label.to_ascii_lowercase()) {
+                return Some(format!("Duplicate original column name: {label}"));
+            }
+        }
+        None
+    }
     fn native_query_types(&self) -> bool {
         true
     }
@@ -1100,10 +1146,26 @@ impl QueryInputProvider for ParquetQueryProvider {
             })
             .collect::<Vec<_>>()
             .join(", ");
+        // A column alias list renames DuckDB's original input by physical
+        // ordinal, including duplicate/blank labels and names like _dv_col_0.
+        let input_alias = if self.source.summary.column_labels.is_some() {
+            format!(
+                " AS dv_original({})",
+                context
+                    .source
+                    .columns
+                    .iter()
+                    .map(|column| query_quote_identifier(&column.name))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        } else {
+            String::new()
+        };
         context
             .connection
             .execute_batch(&format!(
-                "CREATE VIEW dv_source AS SELECT row_number() OVER () - 1 AS __dv_row_id, {expressions} FROM read_parquet({path})"
+                "CREATE VIEW dv_source AS SELECT row_number() OVER () - 1 AS __dv_row_id, {expressions} FROM read_parquet({path}){input_alias}"
             ))
             .map_err(|error| DataError::query_failed(error.to_string()))?;
         (context.progress)(0)

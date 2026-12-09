@@ -129,21 +129,103 @@ mod tests {
 
     #[test]
     fn installer_associations_are_registered_formats() {
-        let config: serde_json::Value =
-            serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
+        let project = std::env::var_os("DATA_VIEWER_P26_ROOT")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| {
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .parent()
+                    .unwrap()
+                    .to_owned()
+            });
+        let config: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(project.join("src-tauri/tauri.conf.json")).unwrap(),
+        )
+        .unwrap();
         let registered = builtin_format_registry()
             .descriptors()
             .into_iter()
             .flat_map(|descriptor| descriptor.extensions.iter().copied())
             .collect::<std::collections::HashSet<_>>();
         let associations = config["bundle"]["fileAssociations"].as_array().unwrap();
+        assert_eq!(associations.len(), 3);
 
         for extension in associations
             .iter()
             .flat_map(|association| association["ext"].as_array().unwrap())
             .map(|extension| extension.as_str().unwrap())
         {
-            assert!(registered.contains(extension));
+            assert!(registered.contains(extension) || extension == "dvnb");
         }
+        let notebooks = associations
+            .iter()
+            .filter(|association| {
+                association["ext"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|ext| ext == "dvnb")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(notebooks.len(), 1);
+        assert_eq!(notebooks[0]["name"], "Data Viewer Notebook");
+        assert_eq!(notebooks[0]["role"], "Editor");
+        assert!(
+            !registered.contains("dvnb"),
+            "A notebook is not a raw data format"
+        );
+        let acceptance: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(project.join("fixtures/phase-26/installer.acceptance.conf.json"))
+                .unwrap(),
+        )
+        .unwrap();
+        let hook =
+            std::fs::read_to_string(project.join("src-tauri/windows/installer-hooks.nsh")).unwrap();
+        assert_eq!(hook.matches("!macro NSIS_HOOK_POSTINSTALL").count(), 1);
+        assert!(!hook.contains("NSIS_HOOK_PREINSTALL"));
+        assert!(!hook.contains("NSIS_HOOK_POSTUNINSTALL"));
+        let branches = hook.split("  !else if ").collect::<Vec<_>>();
+        assert_eq!(branches.len(), 2);
+        for (settings, branch) in [(&acceptance, branches[0]), (&config, branches[1])] {
+            assert_eq!(
+                settings["bundle"]["windows"]["nsis"]["installerHooks"],
+                "windows/installer-hooks.nsh"
+            );
+            assert!(branch.contains(settings["identifier"].as_str().unwrap()));
+            let classes = settings["bundle"]["fileAssociations"].as_array().unwrap();
+            assert_eq!(classes.len(), 3);
+            let writes = branch
+                .lines()
+                .map(str::trim)
+                .filter(|line| line.starts_with("WriteRegStr "))
+                .collect::<Vec<_>>();
+            assert_eq!(writes.len(), classes.len());
+            for association in classes {
+                let expected = format!(
+                    r#"WriteRegStr SHCTX "Software\Classes\{}\shell\open\command" "" "$\"$INSTDIR\${{MAINBINARYNAME}}.exe$\" $\"%1$\"""#,
+                    association["name"].as_str().unwrap()
+                );
+                assert_eq!(writes.iter().filter(|line| **line == expected).count(), 1);
+            }
+        }
+        let directives = [
+            "!macro NSIS_HOOK_POSTINSTALL",
+            "!if \"${BUNDLEID}\" == \"com.denrew88.data-viewer-phase26-acceptance\"",
+            "!else if \"${BUNDLEID}\" == \"com.denrew88.data-viewer\"",
+            "!else",
+            "!error \"Unsupported Data Viewer installer association scope\"",
+            "!endif",
+            "!macroend",
+        ];
+        for line in hook
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with(';'))
+        {
+            assert!(
+                directives.contains(&line) || line.starts_with("WriteRegStr SHCTX "),
+                "Hook gained another instruction: {line}"
+            );
+        }
+        assert!(hook.contains("!error \"Unsupported Data Viewer installer association scope\""));
     }
 }

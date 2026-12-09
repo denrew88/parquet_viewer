@@ -284,7 +284,7 @@ export function SqlSourceData({
             <tbody>
               {summary.columns.map((column) => (
                 <tr key={column.name}>
-                  <td>{column.name}</td>
+                  <td>{summary.columnLabels?.[column.name] ?? column.name}</td>
                   <td>{column.valueLogicalType || column.logicalType}</td>
                   <td>{column.nullable ? "Yes" : "No"}</td>
                 </tr>

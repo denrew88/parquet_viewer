@@ -3,18 +3,20 @@ import type { ChartSourceOption } from "../chart-workspace/contract";
 import type { RelatedChart } from "../workspaceNavigation";
 
 export function RelatedWork({
+  id = "file-related-work",
   queries,
   charts,
   onOpenQuery,
   onOpenChart,
 }: {
+  id?: string;
   queries: readonly ChartSourceOption[];
   charts: readonly RelatedChart[];
   onOpenQuery(id: string): void;
   onOpenChart(chart: RelatedChart): void;
 }) {
   return (
-    <aside aria-label="Related Work" className="file-related-work" id="file-related-work">
+    <aside aria-label="Related Work" className="file-related-work" id={id}>
       <header>
         <strong>Related Work</strong>
       </header>

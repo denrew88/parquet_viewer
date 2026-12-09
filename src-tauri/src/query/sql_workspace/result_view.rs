@@ -50,7 +50,7 @@ impl SqlResult {
         self._lease.path().join(self.schema_file())
     }
 
-    fn schema_file(&self) -> &str {
+    pub(super) fn schema_file(&self) -> &str {
         self.chunks
             .first()
             .map_or("schema.parquet", |chunk| &chunk.file)
@@ -240,6 +240,29 @@ impl QueryService {
         let mut outcome = Ok(());
         for view in views {
             outcome = outcome.and(self.close_sql_view_session(&view.session));
+        }
+        outcome
+    }
+
+    /// Roll back only a newly published notebook stage. Unlike ordinary tab
+    /// release, even initial chart ownership must be invalidated and reclaimed.
+    pub(super) fn force_close_notebook_result_views(
+        &self,
+        result: &SqlResult,
+    ) -> Result<(), DataError> {
+        let views = {
+            let mut views = result.views.lock().map_err(|_| registry_error())?;
+            views.drain().map(|(_, view)| view).collect::<Vec<_>>()
+        };
+        let mut outcome = Ok(());
+        for view in views {
+            view.tab_owned.store(false, Ordering::Release);
+            view.chart_owners.store(0, Ordering::Release);
+            view.alive.store(false, Ordering::Release);
+            let closed = self.close_sql_view_session(&view.session);
+            if outcome.is_ok() {
+                outcome = closed;
+            }
         }
         outcome
     }
@@ -453,14 +476,28 @@ impl QueryService {
         })
     }
 
-    fn stream_sql_view(
+    pub(super) fn stream_sql_view(
         &self,
         result: &SqlResult,
         indexed: &QueryResult,
         visit: &mut dyn FnMut(RecordBatch) -> Result<(), DataError>,
     ) -> Result<(), DataError> {
+        self.stream_sql_view_range(result, indexed, None, visit)
+    }
+
+    pub(super) fn stream_sql_view_range(
+        &self,
+        result: &SqlResult,
+        indexed: &QueryResult,
+        range: Option<(u64, u64)>,
+        visit: &mut dyn FnMut(RecordBatch) -> Result<(), DataError>,
+    ) -> Result<(), DataError> {
         if indexed.row_count == 0 {
             return Ok(());
+        }
+        let (start, end) = range.unwrap_or((0, indexed.row_count));
+        if start > end || end > indexed.row_count {
+            return Err(invalid("Notebook result-view range is invalid."));
         }
         let stored = export::reader_builder(result, result.schema_file())?
             .schema()
@@ -499,7 +536,7 @@ impl QueryService {
             Some(Arc::clone(&self.csv_cache)),
             connection.interrupt_handle(),
         );
-        let body = format!("SELECT {columns} FROM query_result q JOIN dv_source s USING (__dv_row_id) ORDER BY q.rowid");
+        let body = format!("SELECT {columns} FROM query_result q JOIN dv_source s USING (__dv_row_id) WHERE q.rowid >= {start} AND q.rowid < {end} ORDER BY q.rowid");
         let mut meta = connection
             .prepare(&format!("SELECT * FROM ({body}) LIMIT 0"))
             .map_err(duckdb_error)?;
@@ -520,7 +557,7 @@ impl QueryService {
             visit(batch)?;
         }
         budget.check()?;
-        if rows != indexed.row_count {
+        if rows != end - start {
             return Err(error(
                 "SQL result export ended before all rows were written.",
             ));
@@ -641,6 +678,22 @@ struct SqlSelectionReader {
 }
 
 impl CopyRowReader for SqlSelectionReader {
+    fn notebook_source(
+        &self,
+    ) -> Option<Arc<dyn crate::data::notebook_snapshot::NotebookBatchSource>> {
+        Some(Arc::new(
+            super::notebook::SqlNotebookLease::from_parts(
+                Arc::clone(&self._lease.service),
+                Arc::clone(&self.reader.result),
+                self.reader
+                    .indexed
+                    .as_ref()
+                    .map(|(_, index)| Arc::clone(index)),
+            )
+            .ok()?,
+        ))
+    }
+
     fn read_rows(
         &self,
         offset: u64,

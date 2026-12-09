@@ -171,6 +171,8 @@ export interface ResultClipboardHandle {
 }
 
 export interface VirtualDataGridProps {
+  notebookView?: import("./notebook/model").NotebookGridView;
+  onNotebookViewChange?(view: import("./notebook/model").NotebookGridView): void;
   columnLabels?: Readonly<Record<string, string>>;
   columnValuesBackend?: ColumnValuesBackend;
   active?: boolean;
@@ -332,7 +334,9 @@ function pageStatus(page: DataPage): string {
 }
 
 export function VirtualDataGrid({
-  columnLabels,
+  notebookView,
+  onNotebookViewChange,
+  columnLabels: columnLabelsProp,
   active = true,
   columnValuesBackend,
   copyLimits = DEFAULT_COPY_LIMITS,
@@ -381,6 +385,7 @@ export function VirtualDataGrid({
   summary,
   writeClipboardText = defaultWriteClipboardText,
 }: VirtualDataGridProps) {
+  const columnLabels = columnLabelsProp ?? summary.columnLabels;
   const [columnValuesColumn, setColumnValuesColumn] = useState<string | null>(null);
   useEffect(() => {
     if (!active) setColumnValuesColumn(null);
@@ -430,7 +435,9 @@ export function VirtualDataGrid({
   const [scrollMode, setScrollMode] = useState(scrollScheduler.current.mode);
   const [scrollScheduleRevision, setScrollScheduleRevision] = useState(0);
   const [loadingPageKeys, setLoadingPageKeys] = useState<Set<string>>(new Set());
-  const [columnSizing, setColumnSizing] = useState<ColumnSizingState>({});
+  const [columnSizing, setColumnSizing] = useState<ColumnSizingState>(
+    () => notebookView?.widths ?? {},
+  );
   const [resolvedRowCountHint, setResolvedRowCountHint] = useState<number | null>(null);
   const [segmentStart, setSegmentStart] = useState(() =>
     segmentStartForRow(
@@ -438,7 +445,9 @@ export function VirtualDataGrid({
       summary.rowCount ?? Math.max(1, page.offset + page.rows.length),
     ),
   );
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
+  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(() =>
+    Object.fromEntries((notebookView?.hidden ?? []).map((id) => [id, false])),
+  );
   const [chooserOpen, setChooserOpen] = useState(false);
   const chooserRef = useRef<HTMLDivElement>(null);
   const chooserTriggerRef = useRef<HTMLButtonElement>(null);
@@ -456,7 +465,18 @@ export function VirtualDataGrid({
     [logicalColumnNamesProp, summary.columns],
   );
   const sourceLogicalColumnsKey = JSON.stringify(sourceLogicalColumnNames);
-  const [columnOrder, setColumnOrder] = useState<string[]>(() => [...sourceLogicalColumnNames]);
+  const [columnOrder, setColumnOrder] = useState<string[]>(() =>
+    normalizedIdOrder(sourceLogicalColumnNames, notebookView?.order ?? []),
+  );
+  const notebookViewListener = useRef(onNotebookViewChange);
+  notebookViewListener.current = onNotebookViewChange;
+  useEffect(() => {
+    notebookViewListener.current?.({
+      order: [...columnOrder],
+      hidden: Object.keys(columnVisibility).filter((id) => columnVisibility[id] === false),
+      widths: { ...columnSizing },
+    });
+  }, [columnOrder, columnSizing, columnVisibility]);
   const logicalColumnNames = useMemo(
     () => normalizedIdOrder(sourceLogicalColumnNames, columnOrder),
     [columnOrder, sourceLogicalColumnNames],
@@ -3336,7 +3356,8 @@ export function VirtualDataGrid({
           </div>
         </div>
       )}
-      {columnReorder.state.movingId &&
+      {active &&
+        columnReorder.state.movingId &&
         (() => {
           const grid = scrollRef.current;
           const movingId = columnReorder.state.movingId;
@@ -3429,7 +3450,8 @@ export function VirtualDataGrid({
             document.body,
           );
         })()}
-      {contextMenu &&
+      {active &&
+        contextMenu &&
         createPortal(
           <div
             aria-label="Cell actions"
@@ -3549,7 +3571,8 @@ export function VirtualDataGrid({
           </div>,
           document.body,
         )}
-      {filterPopover &&
+      {active &&
+        filterPopover &&
         queryPlan &&
         onQueryPlanChange &&
         createPortal(

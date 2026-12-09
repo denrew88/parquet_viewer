@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from "@playwrigh
 import { selectSettingsCategory } from "./settingsHelpers";
 import { mkdir, writeFile } from "node:fs/promises";
 import {
+  createEmptyNotebook,
   expectInsideViewport,
   expectNoHorizontalPageOverflow,
   openMockFile,
@@ -293,6 +294,7 @@ test("copy history distinguishes attempts and closes on Escape and selection", a
 test("Settings exposes Timestamp and Duration detail with Date only controls hidden", async ({
   page,
 }, testInfo) => {
+  await createEmptyNotebook(page);
   await page.getByRole("button", { name: "Settings" }).click();
   const dialog = page.getByRole("dialog", { name: "Application settings" });
   await selectSettingsCategory(dialog, "Display");

@@ -325,6 +325,16 @@ pub trait CsvProfileConfigurable: Send + Sync {
         &self,
         profile: &CsvParsingProfile,
     ) -> Result<Box<dyn TabularSource>, DataError>;
+
+    /// Notebook restoration validates the saved settings immediately. Deferred
+    /// conversion policies validate each value on read; Fail requires a
+    /// cancellable forward scan before the staged source can be published.
+    fn prepare_notebook_profile(
+        &self,
+        profile: &CsvParsingProfile,
+        cancel: &AtomicBool,
+        progress: &mut dyn FnMut(u64, u64) -> Result<(), DataError>,
+    ) -> Result<Box<dyn TabularSource>, DataError>;
 }
 
 pub trait TabularSource: Debug + Send + Sync {
@@ -412,11 +422,30 @@ pub trait FormatHandler: Debug + Send + Sync {
 #[derive(Debug)]
 pub struct DataSource {
     inner: Box<dyn TabularSource>,
+    notebook_owner: Option<Arc<crate::storage::QueryTempLease>>,
+    notebook_header_mode: Option<HeaderMode>,
 }
 
 impl DataSource {
     pub(crate) fn from_source(source: Box<dyn TabularSource>) -> Self {
-        Self { inner: source }
+        Self {
+            inner: source,
+            notebook_owner: None,
+            notebook_header_mode: None,
+        }
+    }
+
+    pub(crate) fn with_notebook_owner(
+        mut self,
+        owner: Arc<crate::storage::QueryTempLease>,
+    ) -> Self {
+        self.notebook_owner = Some(owner);
+        self
+    }
+
+    pub(crate) fn with_notebook_header_mode(mut self, mode: HeaderMode) -> Self {
+        self.notebook_header_mode = Some(mode);
+        self
     }
 
     pub fn open(path: impl AsRef<Path>) -> Result<Self, DataError> {
@@ -424,7 +453,13 @@ impl DataSource {
     }
 
     pub fn summary(&self) -> FileSummary {
-        self.inner.summary()
+        let mut summary = self.inner.summary();
+        if let (Some(mode), Some(metadata)) =
+            (self.notebook_header_mode, summary.csv_metadata.as_mut())
+        {
+            metadata.header_mode = mode;
+        }
+        summary
     }
 
     pub fn read_page_projected(
@@ -481,9 +516,13 @@ impl DataSource {
         let configurable = self.inner.csv_header_configurable().ok_or_else(|| {
             DataError::invalid_request("Header mode can only be configured for CSV files.")
         })?;
-        configurable
-            .prepare_header(mode)
-            .map(|source| source.map(Self::from_source))
+        configurable.prepare_header(mode).map(|source| {
+            source.map(|source| Self {
+                inner: source,
+                notebook_owner: self.notebook_owner.clone(),
+                notebook_header_mode: None,
+            })
+        })
     }
 
     fn csv_profile_configurable(&self) -> Result<&dyn CsvProfileConfigurable, DataError> {
@@ -519,6 +558,25 @@ impl DataSource {
     pub fn prepare_csv_profile(&self, profile: &CsvParsingProfile) -> Result<Self, DataError> {
         self.csv_profile_configurable()?
             .prepare_profile(profile)
-            .map(Self::from_source)
+            .map(|source| Self {
+                inner: source,
+                notebook_owner: self.notebook_owner.clone(),
+                notebook_header_mode: self.notebook_header_mode,
+            })
+    }
+
+    pub(crate) fn prepare_notebook_csv_profile(
+        &self,
+        profile: &CsvParsingProfile,
+        cancel: &AtomicBool,
+        progress: &mut dyn FnMut(u64, u64) -> Result<(), DataError>,
+    ) -> Result<Self, DataError> {
+        self.csv_profile_configurable()?
+            .prepare_notebook_profile(profile, cancel, progress)
+            .map(|source| Self {
+                inner: source,
+                notebook_owner: self.notebook_owner.clone(),
+                notebook_header_mode: self.notebook_header_mode,
+            })
     }
 }

@@ -47,6 +47,13 @@ fixtures/*
 !fixtures/phase-25/
 !fixtures/phase-25/generate_chart_fidelity.py
 !fixtures/phase-25/chart-preview-validation.json
+!fixtures/phase-26/
+fixtures/phase-26/*
+!fixtures/phase-26/*.py
+!fixtures/phase-26/*.md
+!fixtures/phase-26/security-v1.json
+!fixtures/phase-26/export-request-id-cases.json
+!fixtures/phase-26/installer.acceptance.conf.json
 # Large synthetic benchmark inputs stay local; hashes and profiles are retained.
 fixtures/phase-20/performance/*/source.csv
 fixtures/phase-20/performance/main-high/high-5850000x15.csv

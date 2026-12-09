@@ -43,6 +43,9 @@ use super::sql::{find_matches_sql, materialize_sql, scalar_lower_sql, SCALAR_LOW
 
 #[path = "column_values.rs"]
 pub(crate) mod column_values;
+#[cfg(test)]
+#[path = "notebook_csv_tests.rs"]
+mod notebook_csv_tests;
 #[path = "prepared_chart.rs"]
 mod prepared_chart;
 #[path = "sql_workspace/mod.rs"]
@@ -653,7 +656,115 @@ pub struct QueryService {
     temp: Arc<QueryTempManager>,
 }
 
+struct PinnedNotebookRows {
+    _service: Arc<QueryService>,
+    _source: Arc<crate::data::DataSource>,
+    prepared: Option<QuerySourceSpec>,
+    query: Option<Arc<QueryResult>>,
+}
+#[derive(Clone)]
+pub(crate) struct NotebookFilePlanLease {
+    result: Arc<QueryResult>,
+}
+struct PrivateNotebookCsv {
+    service: Arc<QueryService>,
+    key: (String, String),
+    task: Arc<CsvPreparation>,
+    finished: bool,
+}
+impl PrivateNotebookCsv {
+    fn cleanup(&mut self) -> Result<(), DataError> {
+        if self.finished {
+            return Ok(());
+        }
+        self.finished = true;
+        {
+            let mut tasks = self
+                .service
+                .csv_preparations
+                .lock()
+                .map_err(|_| registry_error())?;
+            if tasks
+                .get(&self.key)
+                .is_some_and(|task| Arc::ptr_eq(task, &self.task))
+            {
+                tasks.remove(&self.key);
+            }
+        }
+        cancel_csv_preparation_task(&self.task);
+        wait_csv_preparation_worker(&self.task, std::time::Duration::from_secs(3))?;
+        self.task
+            .artifact
+            .lock()
+            .map_err(|_| registry_error())?
+            .take();
+        Ok(())
+    }
+}
+impl Drop for PrivateNotebookCsv {
+    fn drop(&mut self) {
+        let _ = self.cleanup();
+    }
+}
+fn pin_notebook_csv_artifact(
+    source: &QuerySourceSpec,
+    task: &Arc<CsvPreparation>,
+) -> Result<Option<QuerySourceSpec>, DataError> {
+    if preparation_status(task)?.state != CsvPreparationState::Ready {
+        return Ok(None);
+    }
+    crate::platform::notebook_paths::validate_local_file_path(&source.path)?;
+    if source_fingerprint(&source.path)? != task.source_fingerprint {
+        return Err(DataError::query_failed(
+            "The notebook CSV source changed during preparation.",
+        ));
+    }
+    let artifact = task
+        .artifact
+        .lock()
+        .map_err(|_| registry_error())?
+        .as_ref()
+        .cloned();
+    let Some(artifact) = artifact else {
+        return Ok(None);
+    };
+    let mut captured = source.clone();
+    captured.total_rows = Some(artifact.row_count);
+    captured.provider = Arc::new(PreparedQueryProvider {
+        inner: Arc::clone(&artifact.provider),
+        columns: source.columns.clone(),
+        artifact,
+    });
+    Ok(Some(captured))
+}
+impl crate::copy::CopyRowReader for PinnedNotebookRows {
+    fn read_rows(
+        &self,
+        offset: u64,
+        limit: usize,
+        columns: &[String],
+    ) -> Result<DataPage, DataError> {
+        if let Some(query) = &self.query {
+            return query.read_copy_projected(offset, limit, columns);
+        }
+        if let Some(prepared) = &self.prepared {
+            return prepared_csv_page(prepared, offset, limit, columns);
+        }
+        self._source.read_copy_projected(offset, limit, columns)
+    }
+}
+
 impl QueryService {
+    pub(crate) fn capture_notebook_file_plan(
+        &self,
+        document: &str,
+        session: &str,
+        query_id: &str,
+    ) -> Result<NotebookFilePlanLease, DataError> {
+        Ok(NotebookFilePlanLease {
+            result: self.result(document, session, query_id)?,
+        })
+    }
     #[cfg(test)]
     pub fn open(local_data: impl Into<std::path::PathBuf>, limit: u64) -> Result<Self, DataError> {
         Self::open_with_cache(local_data, limit, None, limit)
@@ -695,6 +806,225 @@ impl QueryService {
 
     pub fn set_temp_limit(&self, limit: u64) {
         self.temp.set_limit(limit);
+    }
+
+    #[cfg(test)]
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn capture_notebook_file(
+        self: &Arc<Self>,
+        document: &str,
+        session: &str,
+        source: Arc<crate::data::DataSource>,
+        query_id: Option<&str>,
+        runtime_columns: &[String],
+        columns: &[crate::data::notebook_snapshot::SnapshotColumn],
+        cancel: &AtomicBool,
+        progress: &mut dyn FnMut(&CsvPreparationStatus) -> Result<(), DataError>,
+    ) -> Result<Arc<dyn crate::data::notebook_snapshot::NotebookBatchSource>, DataError> {
+        let plan = query_id
+            .map(|id| self.capture_notebook_file_plan(document, session, id))
+            .transpose()?;
+        self.capture_notebook_file_with_plan(
+            document,
+            session,
+            source,
+            plan.as_ref(),
+            runtime_columns,
+            columns,
+            cancel,
+            progress,
+        )
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn capture_notebook_file_with_plan(
+        self: &Arc<Self>,
+        document: &str,
+        session: &str,
+        source: Arc<crate::data::DataSource>,
+        plan: Option<&NotebookFilePlanLease>,
+        runtime_columns: &[String],
+        columns: &[crate::data::notebook_snapshot::SnapshotColumn],
+        cancel: &AtomicBool,
+        progress: &mut dyn FnMut(&CsvPreparationStatus) -> Result<(), DataError>,
+    ) -> Result<Arc<dyn crate::data::notebook_snapshot::NotebookBatchSource>, DataError> {
+        use crate::data::notebook_snapshot::{NativeFileSnapshot, RowsNotebookSource};
+        crate::data::notebook_snapshot::check(cancel)?;
+        let summary = source.summary();
+        crate::platform::notebook_paths::validate_local_file_path(Path::new(&summary.path))?;
+        if runtime_columns.len() != columns.len()
+            || runtime_columns.is_empty()
+            || runtime_columns.len() > 64
+        {
+            return Err(DataError::invalid_request(
+                "Notebook file projection requires 1..64 matching columns.",
+            ));
+        }
+        let indices=runtime_columns.iter().map(|id| {
+            let candidates=summary.columns.iter().enumerate().filter(|(_,c)|c.name==*id).map(|(i,_)|i).collect::<Vec<_>>();
+            if candidates.len()!=1{return Err(DataError::invalid_request("Notebook source has a missing or ambiguous column; reconnect it explicitly."));}
+            Ok(candidates[0])
+        }).collect::<Result<Vec<_>,DataError>>()?;
+        if plan.is_none() && summary.format == crate::domain::DataFormat::Parquet {
+            return Ok(Arc::new(NativeFileSnapshot::capture(
+                Path::new(&summary.path),
+                &indices,
+                source,
+                cancel,
+            )?));
+        }
+        let query = plan.map(|plan| Arc::clone(&plan.result));
+        if query
+            .as_ref()
+            .is_some_and(|q| q.document_id != document || q.session_id != session)
+        {
+            return Err(DataError::invalid_request(
+                "Notebook file plan belongs to a different source generation.",
+            ));
+        }
+        let prepared = if query.is_none() && summary.format == crate::domain::DataFormat::Csv {
+            let spec = source.query_source_spec()?;
+            Some(self.pin_notebook_csv_source(document, session, spec, cancel, progress)?)
+        } else {
+            None
+        };
+        let rows = query
+            .as_ref()
+            .map(|q| q.row_count)
+            .or_else(|| prepared.as_ref().and_then(|p| p.total_rows))
+            .or(summary.row_count)
+            .ok_or_else(|| DataError::invalid_request("Notebook source row count is not ready."))?;
+        let reader = Arc::new(PinnedNotebookRows {
+            _service: Arc::clone(self),
+            _source: source,
+            prepared,
+            query,
+        });
+        Ok(Arc::new(RowsNotebookSource::capture(
+            reader,
+            runtime_columns,
+            columns,
+            rows,
+            cancel,
+        )?))
+    }
+
+    fn pin_notebook_csv_source(
+        self: &Arc<Self>,
+        document: &str,
+        session: &str,
+        source: QuerySourceSpec,
+        cancel: &AtomicBool,
+        progress: &mut dyn FnMut(&CsvPreparationStatus) -> Result<(), DataError>,
+    ) -> Result<QuerySourceSpec, DataError> {
+        crate::data::notebook_snapshot::check(cancel)?;
+        let identity = source.provider.reusable_source_identity().ok_or_else(|| {
+            DataError::invalid_request("Notebook CSV source has no stable configuration.")
+        })?;
+        let shared = self
+            .csv_preparations
+            .lock()
+            .map_err(|_| registry_error())?
+            .get(&(document.to_owned(), session.to_owned()))
+            .filter(|t| t.identity == identity)
+            .cloned();
+        if let Some(shared) = shared {
+            loop {
+                crate::data::notebook_snapshot::check(cancel)?;
+                let current = preparation_status(&shared)?;
+                progress(&current)?;
+                crate::data::notebook_snapshot::check(cancel)?;
+                if current.state == CsvPreparationState::Ready {
+                    if let Some(prepared) = pin_notebook_csv_artifact(&source, &shared)? {
+                        return Ok(prepared);
+                    }
+                    break;
+                }
+                if current.state == CsvPreparationState::Failed {
+                    return Err(current
+                        .error
+                        .unwrap_or_else(|| DataError::query_failed("CSV preparation failed.")));
+                }
+                if current.state == CsvPreparationState::Cancelled
+                    || shared.cancel.load(Ordering::Acquire)
+                {
+                    break;
+                }
+                let status = shared.status.lock().map_err(|_| registry_error())?;
+                let _ = shared
+                    .terminal
+                    .wait_timeout(status, std::time::Duration::from_millis(20))
+                    .map_err(|_| registry_error())?;
+            }
+        }
+        crate::data::notebook_snapshot::check(cancel)?;
+        if self.shutting_down.load(Ordering::Acquire) {
+            return Err(DataError::task_cancelled());
+        }
+        let nonce = self.next_distinct_id.fetch_add(1, Ordering::Relaxed);
+        let key = (
+            format!("notebook-source-{nonce}"),
+            format!("notebook-source-session-{nonce}"),
+        );
+        let start = self.prepare_csv_session(&key.0, &key.1, source.clone());
+        let task = self
+            .csv_preparations
+            .lock()
+            .map_err(|_| registry_error())?
+            .get(&key)
+            .cloned();
+        let Some(task) = task else {
+            return start.and_then(|_| {
+                Err(DataError::query_failed(
+                    "Notebook CSV preparation did not register its owner.",
+                ))
+            });
+        };
+        let mut owner = PrivateNotebookCsv {
+            service: Arc::clone(self),
+            key,
+            task,
+            finished: false,
+        };
+        let outcome = (|| {
+            start?;
+            loop {
+                crate::data::notebook_snapshot::check(cancel)?;
+                let current = preparation_status(&owner.task)?;
+                progress(&current)?;
+                crate::data::notebook_snapshot::check(cancel)?;
+                match current.state {
+                    CsvPreparationState::Ready => {
+                        return pin_notebook_csv_artifact(&source, &owner.task)?.ok_or_else(|| {
+                            DataError::query_failed(
+                                "Notebook CSV preparation has no readable artifact.",
+                            )
+                        })
+                    }
+                    CsvPreparationState::Failed => {
+                        return Err(current.error.unwrap_or_else(|| {
+                            DataError::query_failed("Notebook CSV preparation failed.")
+                        }))
+                    }
+                    CsvPreparationState::Cancelled => return Err(DataError::task_cancelled()),
+                    CsvPreparationState::Preparing => {}
+                }
+                let status = owner.task.status.lock().map_err(|_| registry_error())?;
+                let _ = owner
+                    .task
+                    .terminal
+                    .wait_timeout(status, std::time::Duration::from_millis(20))
+                    .map_err(|_| registry_error())?;
+            }
+        })();
+        let cleaned = owner.cleanup();
+        match (outcome, cleaned) {
+            (Ok(source), Ok(())) => Ok(source),
+            (Err(error), Ok(())) => Err(error),
+            (_, Err(error)) => Err(DataError::query_failed(format!(
+                "Notebook CSV preparation cleanup failed: {}",
+                error.message
+            ))),
+        }
     }
 
     pub(crate) fn chart_detail_temp(&self) -> &QueryTempManager {

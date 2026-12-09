@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type KeyboardEvent,
+} from "react";
 import { Plus, X } from "lucide-react";
 import type {
   ChartColumn,
@@ -10,11 +17,22 @@ import type { SqlNavigationRequest } from "../workspaceNavigation";
 import { SqlWorkspace } from "./SqlWorkspace";
 import type { SqlSourceIdentity, SqlStatus } from "./backend";
 import { createSqlRunQueue } from "./runQueue";
+import { notebookSqlSources } from "../notebook/sqlBindings";
 
 interface Props extends Omit<
   ComponentProps<typeof SqlWorkspace>,
-  "workspaceId" | "initialSource" | "onResultChange" | "onSendChart" | "onChartSelection"
+  | "workspaceId"
+  | "initialSource"
+  | "onResultChange"
+  | "onSendChart"
+  | "onChartSelection"
+  | "notebookInitial"
+  | "notebookHandle"
 > {
+  notebookInitial?: import("../notebook/runtimeState").NotebookSqlRuntime;
+  notebookHandle?: import("../notebook/runtimeState").NotebookStateHandle<
+    import("../notebook/runtimeState").NotebookSqlRuntime
+  >;
   onSourcesChange(sources: ChartSourceOption[]): void;
   onSendChart(sourceId: string): void;
   onChartSelection(
@@ -38,6 +56,10 @@ const first: SqlTab = { id: "query-1", name: "Query 1" };
 const chartId = (id: string) => `sql:${id}`;
 
 export function SqlTabs({
+  runtimeId,
+  notebookInitial,
+  notebookHandle,
+  onNotebookChange,
   active,
   onSourcesChange,
   onSendChart,
@@ -47,14 +69,85 @@ export function SqlTabs({
   onTabCapacityChange,
   ...workspace
 }: Props) {
-  const [tabs, setTabs] = useState([first]);
-  const [activeId, setActiveId] = useState(first.id);
+  const domId = useCallback((id: string) => (runtimeId ? `${runtimeId}-${id}` : id), [runtimeId]);
+  const [tabs, setTabs] = useState<SqlTab[]>(notebookInitial?.tabs ?? [first]);
+  const [activeId, setActiveId] = useState(notebookInitial?.activeId ?? first.id);
+  const previousNotebookInitial = useRef(notebookInitial);
+  const restoredCatalog = useRef({ initial: notebookInitial, sources: workspace.sources });
+  if (restoredCatalog.current.initial !== notebookInitial)
+    restoredCatalog.current = { initial: notebookInitial, sources: workspace.sources };
+  useEffect(() => {
+    if (previousNotebookInitial.current === notebookInitial) return;
+    previousNotebookInitial.current = notebookInitial;
+    if (notebookInitial) {
+      setTabs(notebookInitial.tabs);
+      setActiveId(notebookInitial.activeId);
+    }
+  }, [notebookInitial]);
+  const notebookChildren = useRef(
+    new Map<
+      string,
+      {
+        current: {
+          capture(): import("../notebook/runtimeState").NotebookSqlRuntimeState;
+          retire?(): void;
+          resume?(): void;
+        } | null;
+      }
+    >(),
+  );
+  const notebookHistory = useRef(
+    new Map(
+      (notebookInitial?.history ?? []).map((result) => [
+        result.status.resultId,
+        { ...result, page: { ...result.page, rows: [] } },
+      ]),
+    ),
+  );
+  const notebookChanged = useRef(onNotebookChange);
+  notebookChanged.current = onNotebookChange;
+  if (notebookHandle)
+    notebookHandle.current = {
+      capture: () => ({
+        tabs: tabs.flatMap((tab) => {
+          const state = notebookChildren.current.get(tab.id)?.current?.capture();
+          return state ? [{ ...tab, state }] : [];
+        }),
+        activeId,
+        history: [...notebookHistory.current.values()],
+      }),
+      pruneHistory: (keep) => {
+        for (const id of notebookHistory.current.keys())
+          if (id && !keep.has(id)) notebookHistory.current.delete(id);
+      },
+      retire: () => {
+        for (const child of notebookChildren.current.values()) child.current?.retire?.();
+      },
+      resume: () => {
+        for (const child of notebookChildren.current.values()) child.current?.resume?.();
+      },
+    };
+  useEffect(() => {
+    notebookChanged.current?.();
+  }, [tabs, activeId]);
   const [results, setResults] = useState<Record<string, { status: SqlStatus; statement: string }>>(
-    {},
+    () =>
+      Object.fromEntries(
+        (notebookInitial?.tabs ?? []).flatMap((tab) =>
+          tab.state.result
+            ? [
+                [
+                  tab.id,
+                  { status: tab.state.result.status, statement: tab.state.result.execution.sql },
+                ],
+              ]
+            : [],
+        ),
+      ),
   );
   const [rename, setRename] = useState<{ id: string; value: string } | null>(null);
   const renameInput = useRef<HTMLInputElement>(null);
-  const sequence = useRef(1);
+  const sequence = useRef(1 + (notebookInitial?.tabs.length ?? 0));
   const [runQueue] = useState(createSqlRunQueue);
   const focusId = useRef<string | null>(null);
   const handledNavigation = useRef<number | null>(null);
@@ -109,13 +202,13 @@ export function SqlTabs({
   }, [active, canAdd, navigation, onNavigationHandled, tabs]);
 
   useEffect(() => {
-    const element = document.getElementById(`sql-tab-${activeId}`);
+    const element = document.getElementById(domId(`sql-tab-${activeId}`));
     if (active && !editingId && element && focusId.current === activeId) {
       element.focus();
       focusId.current = null;
     }
     if (active) element?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [active, activeId, editingId]);
+  }, [active, activeId, editingId, domId]);
 
   useEffect(() => {
     if (!active || !editingId) return;
@@ -150,6 +243,7 @@ export function SqlTabs({
   }
 
   function close(id: string) {
+    notebookChildren.current.delete(id);
     const index = tabs.findIndex((tab) => tab.id === id);
     const remaining = tabs.filter((tab) => tab.id !== id);
     if (!remaining.length) {
@@ -201,8 +295,8 @@ export function SqlTabs({
                 <button
                   type="button"
                   role="tab"
-                  id={`sql-tab-${tab.id}`}
-                  aria-controls={`sql-tab-panel-${tab.id}`}
+                  id={domId(`sql-tab-${tab.id}`)}
+                  aria-controls={domId(`sql-tab-panel-${tab.id}`)}
                   aria-description="Double-click or press F2 to rename"
                   aria-selected={activeId === tab.id}
                   tabIndex={activeId === tab.id && !editingId ? 0 : -1}
@@ -251,13 +345,37 @@ export function SqlTabs({
         <div
           key={tab.id}
           role="tabpanel"
-          id={`sql-tab-panel-${tab.id}`}
-          aria-labelledby={`sql-tab-${tab.id}`}
+          id={domId(`sql-tab-panel-${tab.id}`)}
+          aria-labelledby={domId(`sql-tab-${tab.id}`)}
           hidden={activeId !== tab.id}
           className="sql-tabs__panel"
         >
           <SqlWorkspace
             {...workspace}
+            sources={notebookSqlSources(
+              workspace.sources,
+              notebookInitial?.tabs.find((saved) => saved.id === tab.id)?.state.tables,
+              restoredCatalog.current.sources,
+            )}
+            runtimeId={runtimeId}
+            notebookInitial={notebookInitial?.tabs.find((saved) => saved.id === tab.id)?.state}
+            notebookHandle={(() => {
+              let handle = notebookChildren.current.get(tab.id);
+              if (!handle) {
+                handle = { current: null };
+                notebookChildren.current.set(tab.id, handle);
+              }
+              return handle;
+            })()}
+            onNotebookChange={() => {
+              const current = notebookChildren.current.get(tab.id)?.current?.capture();
+              if (current?.result)
+                notebookHistory.current.set(current.result.status.resultId, {
+                  ...current.result,
+                  page: { ...current.result.page, rows: [] },
+                });
+              notebookChanged.current?.();
+            }}
             workspaceId={tab.id}
             initialSource={tab.origin}
             runQueue={runQueue}

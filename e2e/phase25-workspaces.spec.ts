@@ -8,6 +8,7 @@ import {
   expectInsideViewport,
   expectNoHorizontalPageOverflow,
   openMockFile,
+  createEmptyNotebook,
   waitForScrollIdle,
 } from "./helpers";
 
@@ -741,6 +742,7 @@ test("Phase 25 T-P25-009 displays the external multi-file drop target in each wo
   const position = new PhysicalPosition(240, 180);
   for (const name of ["Data", "SQL", "Charts"] as const) {
     await page.goto("/");
+    await createEmptyNotebook(page);
     await workspace(page, name).click();
     await expect(workspace(page, name)).toHaveAttribute("aria-pressed", "true");
     const overlay = page.getByTestId("drop-target");

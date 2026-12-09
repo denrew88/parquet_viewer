@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 
 // Automate only a native Save dialog owned by the verified acceptance process.
-export async function operateOwnedSaveDialog(powershell, { pid, title, destination = "", overwrite = "" }) {
+export async function operateOwnedSaveDialog(powershell, { pid, title, destination = "", overwrite = "", kind = "save" }) {
+  assert.ok(["save", "open", "source"].includes(kind), "Unsupported owned dialog kind");
   const dialog = await powershell(`
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 Add-Type -TypeDefinition @'
@@ -111,7 +112,10 @@ try {
   if (!$env:DV_DIALOG_DESTINATION) {
     & $cancel
   } else {
-    $fileNameId = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::AutomationIdProperty, '1001')
+    $isOpen=$env:DV_DIALOG_KIND -in @('open','source')
+    $fileNameControlId=if($isOpen){1148}else{1001}
+    $primaryName=if($isOpen){'Open'}else{'Save'}
+    $fileNameId = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $fileNameControlId.ToString())
     $editType = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
     $fileName = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.AndCondition]::new($fileNameId, $editType))
     if (!$fileName) {
@@ -131,15 +135,15 @@ try {
       do {
         $children = [DataViewerOwnedWindows]::Children($handle)
         $editHandles = @($children | Where-Object { [DataViewerOwnedWindows]::Class($_) -eq 'Edit' })
-        $filenameHandles = @($editHandles | Where-Object { [DataViewerOwnedWindows]::GetDlgCtrlID($_) -eq 1001 })
-        if ($filenameHandles.Count -eq 0 -and $editHandles.Count -eq 1) { $filenameHandles = $editHandles }
+        $filenameHandles = @($editHandles | Where-Object { [DataViewerOwnedWindows]::GetDlgCtrlID($_) -eq $fileNameControlId })
+        if (!$isOpen -and $filenameHandles.Count -eq 0 -and $editHandles.Count -eq 1) { $filenameHandles = $editHandles }
         $saveHandle = [DataViewerOwnedWindows]::GetDlgItem($handle, 1)
         if ($filenameHandles.Count -eq 1 -and $saveHandle -ne [IntPtr]::Zero) { break }
         Start-Sleep -Milliseconds 150
       } while ([DateTime]::UtcNow -lt $deadline)
       if ($filenameHandles.Count -ne 1 -or [DataViewerOwnedWindows]::Class($saveHandle) -ne 'Button') {
         $controls = $children | ForEach-Object { [DataViewerOwnedWindows]::Class($_) + ':' + [DataViewerOwnedWindows]::GetDlgCtrlID($_) }
-        throw ('Verified filename and Save controls unavailable. Owned child controls: ' + ($controls -join ', '))
+        throw ('Verified filename and '+$primaryName+' controls unavailable. Owned child controls: ' + ($controls -join ', '))
       }
       foreach ($control in @($filenameHandles[0], $saveHandle)) {
         [uint32]$controlOwner = 0
@@ -227,7 +231,7 @@ try {
   throw
 }
 $observed | ConvertTo-Json -Compress
-`, {DV_DIALOG_PID: String(pid), DV_DIALOG_TITLE: title, DV_DIALOG_DESTINATION: destination, DV_DIALOG_OVERWRITE: overwrite}).catch((cause) => {
+`, {DV_DIALOG_PID: String(pid), DV_DIALOG_TITLE: title, DV_DIALOG_DESTINATION: destination, DV_DIALOG_OVERWRITE: overwrite, DV_DIALOG_KIND: kind}).catch((cause) => {
     throw new Error(cause.stderr ?? cause.message);
   });
   const observed = JSON.parse(dialog);

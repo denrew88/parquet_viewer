@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ChartNoAxesCombined, PanelRight, Plus } from "lucide-react";
 import type { ChartSeed, ChartWorkspaceProps } from "./contract";
 import { ChartCard } from "./ChartCard";
@@ -181,18 +181,26 @@ function DestinationDialog({
 }
 
 export default function ChartWorkspace({
+  runtimeId,
+  notebookInitial,
+  notebookHandle,
+  onNotebookChange,
   active,
   sources,
   seed,
-  backend,
+  backend: rawBackend,
   onSeedHandled,
   navigation,
   onNavigationHandled,
   onRelatedChartsChange,
   renderChartReference,
 }: ChartWorkspaceProps) {
-  const [state, setState] = useState(firstSheet);
+  const domId = (id: string) => (runtimeId ? `${runtimeId}-${id}` : id);
+  const [state, setState] = useState<WorkspaceState>(() =>
+    notebookInitial?.sheets.length ? notebookInitial : firstSheet(),
+  );
   const latest = useRef(state);
+  const previousNotebookInitial = useRef(notebookInitial);
   const latestSources = useRef(sources);
   latestSources.current = sources;
   const publishedLinks = useRef<{
@@ -204,6 +212,153 @@ export default function ChartWorkspace({
   const [cache] = useState(() => new Map<string, RenderedChart>());
   const [detailCache] = useState<ChartDetailCache>(() => new Map());
   const zoomCache = useRef<PlotZoomCache>(new Map());
+  const notebookPendingResults = useRef(new Map<string, import("./contract").ChartSqlSource>());
+  const retired = useRef(false);
+  const computeJobs = useRef(new Set<string>());
+  const backend = useMemo(() => {
+    const compute: typeof rawBackend.compute = async (request) => {
+      if (retired.current) throw new Error("The notebook is closing.");
+      computeJobs.current.add(request.requestId);
+      try {
+        return await rawBackend.compute(request);
+      } finally {
+        computeJobs.current.delete(request.requestId);
+      }
+    };
+    return new Proxy(rawBackend, {
+      get: (target, key, receiver) =>
+        key === "compute" ? compute : Reflect.get(target, key, receiver),
+    });
+  }, [rawBackend]);
+  const retireWorkspace = () => {
+    retired.current = true;
+    for (const requestId of computeJobs.current) void backend.cancel(requestId).catch(() => {});
+  };
+  const mounted = useRef(false);
+  const retainedOperations = useRef(new Set<Promise<void>>());
+  const disposal = useRef<Promise<void> | null>(null);
+  const lifetime = useRef<{ dispose(): Promise<void> } | null>(null);
+  async function disposeWorkspace(): Promise<void> {
+    if (disposal.current) return disposal.current;
+    retireWorkspace();
+    const cards = latest.current.sheets.flatMap((sheet) => sheet.cards);
+    const blocks = new Set(
+      cards.flatMap((card) => (card.binding?.kind === "block" ? [card.binding.block.blockId] : [])),
+    );
+    const pins = cards.flatMap((card) =>
+      card.binding?.kind === "pinned" ? [card.binding.source] : [],
+    );
+    disposal.current = (async () => {
+      const results = await Promise.allSettled([
+        ...pins.map((source) => Promise.resolve().then(() => backend.releaseResult(source))),
+        ...[...blocks].map((id) => Promise.resolve().then(() => backend.releaseBlock(id))),
+        ...retainedOperations.current,
+      ]);
+      const failed = results.find((result) => result.status === "rejected");
+      if (failed?.status === "rejected")
+        throw new Error(`Could not release notebook charts: ${errorText(failed.reason)}`);
+    })();
+    return disposal.current;
+  }
+  lifetime.current = { dispose: disposeWorkspace };
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      // StrictMode replays the mount synchronously. Only a real unmount retires
+      // resource ownership; an explicit notebook close calls dispose directly.
+      queueMicrotask(() => {
+        if (!mounted.current) void lifetime.current?.dispose().catch(() => {});
+      });
+    };
+  }, []);
+  const notebookChanged = useRef(onNotebookChange);
+  notebookChanged.current = onNotebookChange;
+  useEffect(() => {
+    notebookChanged.current?.();
+  }, []);
+  zoomCache.current.onChange = () => notebookChanged.current?.();
+  const validNotebookZoom = () =>
+    [...zoomCache.current].filter(([id, view]) => {
+      const card = findCard(latest.current, id);
+      if (!card || !card.kind) return false;
+      const source = resolveSource(card.binding, latestSources.current);
+      const plan = planChart(card, source);
+      const original = notebookInitial?.sheets
+        .flatMap((sheet) => sheet.cards)
+        .find((item) => item.id === id);
+      if (view.key === "notebook-restore") {
+        const config = (value: ChartCardModel) =>
+          JSON.stringify([
+            value.binding,
+            value.kind,
+            value.x,
+            value.y,
+            value.filter,
+            value.options,
+          ]);
+        return Boolean(
+          original &&
+          config(original) === config(card) &&
+          (source.status !== "ready" ||
+            notebookInitial?.viewSources?.[id] === sourceIdentity(source.source)),
+        );
+      }
+      if (!("request" in plan)) return false;
+      const viewKey = JSON.stringify([
+        JSON.stringify(plan),
+        undefined,
+        card.kind === "bar" ? (card.options.barOrientation ?? "horizontal") : undefined,
+        card.kind === "violin" || card.kind === "box"
+          ? (card.options.groupOrder ?? "label")
+          : undefined,
+      ]);
+      const zoomKey = JSON.stringify([
+        viewKey,
+        card.kind === "bar" ? (card.options.barOrientation ?? "horizontal") : null,
+        card.kind === "histogram" ? (card.options.histogramNormalization ?? "count") : null,
+        card.kind === "violin" || card.kind === "box" ? (card.options.groupOrder ?? "label") : null,
+      ]);
+      return view.key === zoomKey;
+    });
+  if (notebookHandle)
+    notebookHandle.current = {
+      capture: () => ({
+        ...latest.current,
+        views: Object.fromEntries(validNotebookZoom().map(([id, view]) => [id, view.current])),
+        semanticDetails: Object.fromEntries(
+          validNotebookZoom().flatMap(([id, view]) =>
+            view.semanticDetail ? [[id, view.semanticDetail]] : [],
+          ),
+        ),
+        plotDomains: Object.fromEntries(
+          validNotebookZoom().flatMap(([id, view]) =>
+            view.plotDomain ? [[id, view.plotDomain]] : [],
+          ),
+        ),
+        rendered: Object.fromEntries(cache),
+        pendingResults: [...notebookPendingResults.current.values()],
+      }),
+      retire: retireWorkspace,
+      resume: () => {
+        if (!disposal.current) retired.current = false;
+      },
+      dispose: disposeWorkspace,
+    };
+  const notebookZoomInitialized = useRef(false);
+  if (!notebookZoomInitialized.current && notebookInitial) {
+    notebookZoomInitialized.current = true;
+    for (const [id, view] of Object.entries(notebookInitial.views)) {
+      if (view)
+        zoomCache.current.set(id, {
+          key: "notebook-restore",
+          current: view,
+          history: [],
+          semanticDetail: notebookInitial.semanticDetails?.[id],
+          plotDomain: notebookInitial.plotDomains?.[id],
+        });
+    }
+  }
   const [showSettings, setShowSettings] = useState(true);
   const [showReference, setShowReference] = useState(false);
   const [cardMenu, setCardMenu] = useState<{
@@ -218,19 +373,23 @@ export default function ChartWorkspace({
   const [error, setError] = useState("");
   const [pending, setPending] = useState<ReadonlySet<string>>(() => new Set());
   const pendingIds = useRef(new Set<string>());
-  const sheetCounter = useRef(1);
-  const cardCounter = useRef(0);
+  const sheetCounter = useRef(1 + (notebookInitial?.sheets.length ?? 0));
+  const cardCounter = useRef(
+    notebookInitial?.sheets.reduce((n, sheet) => n + sheet.cards.length, 0) ?? 0,
+  );
   const tabs = useRef<HTMLDivElement>(null);
   const sheetCanvas = useRef<HTMLDivElement>(null);
   const handledNavigation = useRef<number | null>(null);
 
   const commit = useCallback(
     (update: (previous: WorkspaceState) => WorkspaceState) => {
+      if (retired.current) return;
       const previous = latest.current;
       const next = update(previous);
       if (next === previous) return;
       latest.current = next;
       setState(next);
+      notebookChanged.current?.();
       const after = next.sheets.flatMap((sheet) => sheet.cards);
       const afterById = new Map(after.map((card) => [card.id, card]));
       const usedBlocks = new Set(
@@ -288,6 +447,25 @@ export default function ChartWorkspace({
       return changed ? { ...previous, sheets } : previous;
     });
   }, [commit, sources]);
+
+  useEffect(() => {
+    if (previousNotebookInitial.current === notebookInitial) return;
+    previousNotebookInitial.current = notebookInitial;
+    if (notebookInitial?.sheets.length) {
+      commit(() => notebookInitial);
+      for (const [id, view] of Object.entries(notebookInitial.views)) {
+        if (view)
+          zoomCache.current.set(id, {
+            key: "notebook-restore",
+            current: view,
+            history: [],
+            semanticDetail: notebookInitial.semanticDetails?.[id],
+            plotDomain: notebookInitial.plotDomains?.[id],
+          });
+        else zoomCache.current.delete(id);
+      }
+    }
+  }, [commit, notebookInitial]);
 
   const sheet = state.sheets.find((candidate) => candidate.id === state.active)!;
   const selected =
@@ -529,18 +707,28 @@ export default function ChartWorkspace({
     source: Extract<ChartBinding, { kind: "pinned" }>["source"],
     accept: () => boolean,
   ) {
-    if (pendingIds.current.has(cardId)) return;
+    if (retired.current || pendingIds.current.has(cardId)) return;
     pendingIds.current.add(cardId);
+    notebookPendingResults.current.set(cardId, source);
     setPending(new Set(pendingIds.current));
     setError("");
+    const operation = (async () => {
+      try {
+        await backend.retainResult(source);
+        if (retired.current || !accept()) await backend.releaseResult(source);
+      } catch (cause) {
+        if (!retired.current) setError(errorText(cause));
+      } finally {
+        pendingIds.current.delete(cardId);
+        notebookPendingResults.current.delete(cardId);
+        if (!retired.current) setPending(new Set(pendingIds.current));
+      }
+    })();
+    retainedOperations.current.add(operation);
     try {
-      await backend.retainResult(source);
-      if (!accept()) await backend.releaseResult(source);
-    } catch (cause) {
-      setError(errorText(cause));
+      await operation;
     } finally {
-      pendingIds.current.delete(cardId);
-      setPending(new Set(pendingIds.current));
+      retainedOperations.current.delete(operation);
     }
   }
 
@@ -616,12 +804,12 @@ export default function ChartWorkspace({
           {state.sheets.map((candidate, index) => (
             <button
               key={candidate.id}
-              id={`charts-tab-${candidate.id}`}
+              id={domId(`charts-tab-${candidate.id}`)}
               type="button"
               role="tab"
               data-sheet-id={candidate.id}
               aria-selected={candidate.id === sheet.id}
-              aria-controls="charts-sheet-panel"
+              aria-controls={domId("charts-sheet-panel")}
               tabIndex={candidate.id === sheet.id ? 0 : -1}
               onClick={() => switchSheet(candidate.id)}
               onKeyDown={(event) => keyboardSheet(event, index)}
@@ -644,9 +832,9 @@ export default function ChartWorkspace({
         </div>
       )}
       <div
-        id="charts-sheet-panel"
+        id={domId("charts-sheet-panel")}
         role="tabpanel"
-        aria-labelledby={`charts-tab-${sheet.id}`}
+        aria-labelledby={domId(`charts-tab-${sheet.id}`)}
         className="chart-sheet-layout"
         data-settings={Boolean(showSettings && selected)}
       >

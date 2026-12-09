@@ -4,7 +4,11 @@ import path from "node:path";
 import type { AppSettings } from "../src/settings/model";
 import { DEFAULT_DISPLAY_FORMATS } from "../src/settings/model";
 import type { StorageFolderKind, StorageLocations } from "../src/settings/storageFolders";
-import { expectInsideViewport, expectNoHorizontalPageOverflow } from "./helpers";
+import {
+  createEmptyNotebook,
+  expectInsideViewport,
+  expectNoHorizontalPageOverflow,
+} from "./helpers";
 import { selectSettingsCategory, type SettingsCategory } from "./settingsHelpers";
 
 const dialog = (page: Page) =>
@@ -26,6 +30,7 @@ interface Probe {
 
 async function setup(page: Page) {
   await page.goto("/");
+  await createEmptyNotebook(page);
   await page.evaluate(async () => {
     const url = performance
       .getEntriesByType("resource")

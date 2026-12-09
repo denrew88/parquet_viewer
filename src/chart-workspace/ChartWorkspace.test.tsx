@@ -3,6 +3,9 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { describe, expect, it, vi } from "vitest";
 import ChartWorkspace from "./ChartWorkspace";
 import type { ChartBackend, ChartData, ChartSeed, ChartSourceOption } from "./contract";
+import { columnBinding, sourceIdentity, newChart } from "./chartModel";
+import type { NotebookChartRuntime, NotebookStateHandle } from "../notebook/runtimeState";
+import { StrictMode } from "react";
 
 vi.mock("./ChartPlot", () => ({
   default: ({ title, markSize }: { title: string; markSize?: number }) => (
@@ -53,6 +56,291 @@ function sql(resultId: string): ChartSourceOption {
 }
 
 describe("chart workspace lifecycle", () => {
+  it("selects an empty card body and deletes only that selected card", () => {
+    const backend = backendMock();
+    const binding = { kind: "follow" as const, sourceId: "query-1", name: "Orders" };
+    const first = { ...newChart("card-a", binding), title: "Card A" };
+    const second = { ...newChart("card-b", binding), title: "Card B" };
+    render(
+      <ChartWorkspace
+        active
+        sources={[sql("result")]}
+        seed={null}
+        backend={backend}
+        onSeedHandled={() => {}}
+        notebookInitial={{
+          sheets: [{ id: "sheet", name: "Analysis", cards: [first, second] }],
+          active: "sheet",
+          selected: { sheet: first.id },
+          views: {},
+          rendered: {},
+        }}
+      />,
+    );
+    const target = screen.getByRole("article", { name: "Card B" });
+    fireEvent.click(target.querySelector(".chart-plot-placeholder")!);
+    expect(target).toHaveAttribute("data-selected", "true");
+    expect(target).toHaveFocus();
+    fireEvent.keyDown(target, { key: "Delete" });
+    expect(screen.queryByRole("article", { name: "Card B" })).not.toBeInTheDocument();
+    expect(screen.getByRole("article", { name: "Card A" })).toHaveAttribute(
+      "data-selected",
+      "true",
+    );
+    expect(backend.compute).not.toHaveBeenCalled();
+  });
+
+  it("retires only A's chart jobs, ignores new A work until resume and leaves B's job running", async () => {
+    const backend = backendMock(),
+      heldA = deferred<ChartData>(),
+      heldB = deferred<ChartData>();
+    vi.mocked(backend.compute).mockImplementation((request) =>
+      request.source.kind === "sql" && request.source.runId === "A" ? heldA.promise : heldB.promise,
+    );
+    const a = sql("A"),
+      b = sql("B");
+    const initial = (source: ChartSourceOption): NotebookChartRuntime => ({
+      sheets: [
+        {
+          id: "sheet",
+          name: "Saved",
+          cards: [
+            {
+              ...newChart("card", { kind: "follow", sourceId: source.id, name: source.name }),
+              kind: "histogram",
+              x: columnBinding(source.columns[1], source.source!),
+            },
+          ],
+        },
+      ],
+      active: "sheet",
+      selected: {},
+      views: {},
+      rendered: {},
+    });
+    const initialA = initial(a),
+      initialB = initial(b);
+    const handle: NotebookStateHandle<NotebookChartRuntime> = { current: null };
+    const tree = (activeA: boolean) => (
+      <>
+        <ChartWorkspace
+          runtimeId="A"
+          active={activeA}
+          sources={[a]}
+          seed={null}
+          backend={backend}
+          onSeedHandled={() => {}}
+          notebookInitial={initialA}
+          notebookHandle={handle}
+        />
+        <ChartWorkspace
+          runtimeId="B"
+          active
+          sources={[b]}
+          seed={null}
+          backend={backend}
+          onSeedHandled={() => {}}
+          notebookInitial={initialB}
+        />
+      </>
+    );
+    const view = render(tree(true));
+    await waitFor(() => expect(backend.compute).toHaveBeenCalledTimes(2));
+    const calls = vi.mocked(backend.compute).mock.calls.map(([request]) => request);
+    const requestA = calls.find(
+      (request) => request.source.kind === "sql" && request.source.runId === "A",
+    )!;
+    const requestB = calls.find(
+      (request) => request.source.kind === "sql" && request.source.runId === "B",
+    )!;
+    handle.current!.retire!();
+    expect(backend.cancel).toHaveBeenCalledWith(requestA.requestId);
+    expect(backend.cancel).not.toHaveBeenCalledWith(requestB.requestId);
+    view.rerender(tree(false));
+    view.rerender(tree(true));
+    await act(async () => {});
+    expect(backend.compute).toHaveBeenCalledTimes(2);
+    handle.current!.resume!();
+    view.rerender(tree(false));
+    view.rerender(tree(true));
+    await waitFor(() => expect(backend.compute).toHaveBeenCalledTimes(3));
+    expect(backend.cancel).not.toHaveBeenCalledWith(requestB.requestId);
+    await act(async () => {
+      heldA.resolve(rows(9));
+      heldB.resolve(rows(7));
+    });
+    view.unmount();
+  });
+  it("disposes each pinned card and each unique block once without releasing another runtime or StrictMode replay", async () => {
+    const backend = backendMock();
+    const handle: NotebookStateHandle<NotebookChartRuntime> = { current: null };
+    const pinned = (id: string, result: string) =>
+      newChart(id, {
+        kind: "pinned",
+        sourceId: "query-1",
+        name: "Saved",
+        source: { kind: "sql", runId: result, resultId: result },
+        columns: [],
+      });
+    const block = (id: string, blockId: string) =>
+      newChart(id, {
+        kind: "block",
+        block: { blockId, name: "Selection", columns: [], rowCount: 1 },
+      });
+    const initial = (other = false): NotebookChartRuntime => ({
+      sheets: [
+        {
+          id: other ? "other-sheet" : "sheet",
+          name: "Saved",
+          cards: other
+            ? [pinned("other-card", "other-result"), block("other-block-card", "other-block")]
+            : [
+                pinned("pin-1", "shared"),
+                pinned("pin-2", "shared"),
+                block("block-1", "selected"),
+                block("block-2", "selected"),
+              ],
+        },
+      ],
+      active: other ? "other-sheet" : "sheet",
+      selected: {},
+      views: {},
+      rendered: {},
+    });
+    const view = render(
+      <StrictMode>
+        <ChartWorkspace
+          active={false}
+          sources={[]}
+          seed={null}
+          backend={backend}
+          onSeedHandled={() => {}}
+          notebookInitial={initial()}
+          notebookHandle={handle}
+        />
+        <ChartWorkspace
+          active={false}
+          sources={[]}
+          seed={null}
+          backend={backend}
+          onSeedHandled={() => {}}
+          notebookInitial={initial(true)}
+        />
+      </StrictMode>,
+    );
+    await act(async () => {});
+    expect(backend.releaseResult).not.toHaveBeenCalled();
+    expect(backend.releaseBlock).not.toHaveBeenCalled();
+    await act(async () => {
+      await handle.current!.dispose!();
+      await handle.current!.dispose!();
+    });
+    expect(backend.releaseResult).toHaveBeenCalledTimes(2);
+    expect(backend.releaseResult).toHaveBeenNthCalledWith(1, {
+      kind: "sql",
+      runId: "shared",
+      resultId: "shared",
+    });
+    expect(backend.releaseResult).toHaveBeenNthCalledWith(2, {
+      kind: "sql",
+      runId: "shared",
+      resultId: "shared",
+    });
+    expect(backend.releaseBlock).toHaveBeenCalledExactlyOnceWith("selected");
+    view.unmount();
+    await act(async () => {});
+    expect(backend.releaseResult).toHaveBeenCalledTimes(3);
+    expect(backend.releaseResult).toHaveBeenLastCalledWith({
+      kind: "sql",
+      runId: "other-result",
+      resultId: "other-result",
+    });
+    expect(backend.releaseBlock).toHaveBeenCalledTimes(2);
+    expect(backend.releaseBlock).toHaveBeenLastCalledWith("other-block");
+  });
+  it("releases a late retained pin after retirement instead of publishing it into a closed notebook", async () => {
+    const backend = backendMock(),
+      held = deferred<void>();
+    vi.mocked(backend.retainResult).mockReturnValue(held.promise);
+    const handle: NotebookStateHandle<NotebookChartRuntime> = { current: null };
+    const view = render(
+      <ChartWorkspace
+        active
+        sources={[sql("first")]}
+        seed={null}
+        backend={backend}
+        onSeedHandled={() => {}}
+        notebookHandle={handle}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add chart" }));
+    fireEvent.change(screen.getByLabelText("Chart type"), { target: { value: "violin" } });
+    await waitFor(() =>
+      expect(screen.getByRole("article")).toHaveAttribute("data-result-id", "first"),
+    );
+    fireEvent.change(screen.getByLabelText("Refresh mode"), { target: { value: "pin" } });
+    await waitFor(() => expect(backend.retainResult).toHaveBeenCalledOnce());
+    const closing = handle.current!.dispose!();
+    await act(async () => {
+      held.resolve();
+      await closing;
+    });
+    expect(handle.current!.capture().sheets[0].cards[0].binding?.kind).toBe("follow");
+    expect(backend.releaseResult).toHaveBeenCalledExactlyOnceWith(sql("first").source);
+    view.unmount();
+    await act(async () => {});
+    expect(backend.releaseResult).toHaveBeenCalledOnce();
+  });
+  it("preserves hidden restored zoom detail only while its planned source generation is unchanged", () => {
+    const backend = backendMock();
+    const source = sql("first");
+    const initial: NotebookChartRuntime = {
+      sheets: [
+        {
+          id: "sheet",
+          name: "Saved",
+          cards: [
+            {
+              id: "card",
+              title: "Saved detail",
+              kind: "histogram",
+              binding: { kind: "follow", sourceId: source.id, name: source.name },
+              x: columnBinding(source.columns[1], source.source!),
+              y: null,
+              filter: null,
+              options: {},
+              width: null,
+              height: 270,
+            },
+          ],
+        },
+      ],
+      active: "sheet",
+      selected: {},
+      views: { card: { x: { start: 10, end: 20 }, y: { start: 0, end: 100 } } },
+      semanticDetails: { card: { kind: "range", x: [10, 20] } },
+      plotDomains: { card: [0, 100, 0, 40] },
+      viewSources: { card: sourceIdentity(source.source!) },
+      rendered: {},
+    };
+    const handle: { current: { capture(): NotebookChartRuntime } | null } = { current: null };
+    const props = {
+      active: false,
+      seed: null,
+      sources: [source],
+      backend,
+      notebookInitial: initial,
+      notebookHandle: handle,
+      onSeedHandled: vi.fn(),
+    };
+    const view = render(<ChartWorkspace {...props} />);
+    expect(handle.current!.capture().semanticDetails?.card).toEqual({ kind: "range", x: [10, 20] });
+    expect(handle.current!.capture().plotDomains?.card).toEqual([0, 100, 0, 40]);
+    expect(backend.compute).not.toHaveBeenCalled();
+    view.rerender(<ChartWorkspace {...props} sources={[sql("second")]} />);
+    expect(handle.current!.capture().semanticDetails).toEqual({});
+    expect(handle.current!.capture().views).toEqual({});
+  });
   it("shows the latest SQL result when an obsolete request finishes afterward", async () => {
     const backend = backendMock();
     const first = deferred<ChartData>();

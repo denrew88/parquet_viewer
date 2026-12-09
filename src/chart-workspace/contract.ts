@@ -199,6 +199,12 @@ export interface ChartBackend {
 }
 
 export interface ChartWorkspaceProps {
+  runtimeId?: string;
+  notebookInitial?: import("../notebook/runtimeState").NotebookChartRuntime;
+  notebookHandle?: import("../notebook/runtimeState").NotebookStateHandle<
+    import("../notebook/runtimeState").NotebookChartRuntime
+  >;
+  onNotebookChange?(): void;
   active: boolean;
   sources: readonly ChartSourceOption[];
   seed: ChartSeed | null;

@@ -5,6 +5,8 @@ mod bar;
 mod detail;
 mod detail_index;
 mod line;
+mod notebook;
+pub(crate) use notebook::{BlockNotebookLease, StagedNotebookBlock};
 mod scatter_svg;
 mod statistics;
 
@@ -414,7 +416,7 @@ impl ChartRequest {
         })
     }
 
-    fn validate_options(&self) -> Result<(), DataError> {
+    pub(crate) fn validate_options(&self) -> Result<(), DataError> {
         if self.scatter_label.is_some() && self.kind != ChartKind::Scatter {
             return Err(invalid("Point labels apply only to scatter charts."));
         }
@@ -520,6 +522,8 @@ struct Block {
     row_count: u64,
     bytes: usize,
     row_start: u64,
+    origin_row_start: u64,
+    execution_sources: Vec<crate::query::NotebookExecutionSource>,
 }
 
 pub(crate) struct Job<'a> {
@@ -639,9 +643,13 @@ impl ChartStore {
             ));
         }
         validate_columns(&selection.column_ids)?;
+        let execution_sources = reader.notebook_execution_sources();
         let job = self.begin(request_id, true)?;
         let mut rows = Vec::new();
-        let mut bytes = selection.column_ids.iter().map(String::len).sum::<usize>();
+        let mut bytes = selection.column_ids.iter().map(String::len).sum::<usize>()
+            + serde_json::to_vec(&execution_sources)
+                .map_err(|e| DataError::invalid_request(e.to_string()))?
+                .len();
         visit_live_batches(
             reader.as_ref(),
             &selection.column_ids,
@@ -683,6 +691,8 @@ impl ChartStore {
                 row_count,
                 bytes,
                 row_start: selection.row_start,
+                origin_row_start: selection.row_start,
+                execution_sources,
             }),
         );
         Ok(())
@@ -710,7 +720,11 @@ impl ChartStore {
         validate_columns(&selection.column_ids)?;
         let job = self.begin(request_id, true)?;
         reader.validate_current()?;
+        let execution_sources = reader.notebook_execution_sources();
         let bytes = std::mem::size_of::<Block>()
+            + serde_json::to_vec(&execution_sources)
+                .map_err(|e| DataError::invalid_request(e.to_string()))?
+                .len()
             + selection.column_ids.iter().map(String::len).sum::<usize>();
         let mut state = self.lock()?;
         job.check()?;
@@ -731,6 +745,8 @@ impl ChartStore {
                 row_count,
                 bytes,
                 row_start: selection.row_start,
+                origin_row_start: selection.row_start,
+                execution_sources,
             }),
         );
         Ok(())
@@ -942,7 +958,7 @@ impl Input {
     fn row_start(&self) -> u64 {
         match self {
             Self::Live { .. } => 0,
-            Self::Block { block, .. } => block.row_start,
+            Self::Block { block, .. } => block.origin_row_start,
         }
     }
 

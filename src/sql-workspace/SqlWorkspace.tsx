@@ -1,5 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 import { createPortal } from "react-dom";
+import { notebookSqlBindings } from "../notebook/sqlBindings";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { BookOpen, PanelRight, Pencil, Play, Square, X } from "lucide-react";
 import type { BackendAdapter, DataPage, FileSummary } from "../backend";
@@ -43,8 +52,14 @@ import {
 } from "./workspaceState";
 
 interface Props {
+  notebookInitial?: import("../notebook/runtimeState").NotebookSqlRuntimeState;
+  notebookHandle?: import("../notebook/runtimeState").NotebookStateHandle<
+    import("../notebook/runtimeState").NotebookSqlRuntimeState
+  >;
+  onNotebookChange?(): void;
   active: boolean;
   workspaceId?: string;
+  runtimeId?: string;
   initialSource?: SqlSourceIdentity;
   runQueue?: SqlRunQueue;
   backend: BackendAdapter;
@@ -66,6 +81,7 @@ interface Props {
   ): void;
 }
 interface Result {
+  savedAt?: string;
   execution: SqlExecutionSnapshot;
   status: SqlStatus;
   summary: FileSummary;
@@ -118,8 +134,12 @@ function resultSummary(status: SqlStatus): FileSummary {
   };
 }
 export function SqlWorkspace({
+  notebookInitial,
+  notebookHandle,
+  onNotebookChange,
   active,
   workspaceId,
+  runtimeId,
   initialSource,
   runQueue,
   backend,
@@ -132,9 +152,15 @@ export function SqlWorkspace({
   onSendChart,
   onChartSelection,
 }: Props) {
-  const paneId = (name: string) => (workspaceId ? `${workspaceId}-${name}` : name);
+  const paneId = (name: string) => [runtimeId, workspaceId, name].filter(Boolean).join("-");
   const api = backend.sqlWorkspace;
-  const [tables, setTables] = useState<SqlTable[]>([]);
+  const [tables, setTablesState] = useState<SqlTable[]>([]);
+  const latestTables = useRef(tables);
+  const setTables = useCallback((update: SetStateAction<SqlTable[]>) => {
+    const next = typeof update === "function" ? update(latestTables.current) : update;
+    latestTables.current = next;
+    setTablesState(next);
+  }, []);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [sourceLoading, setSourceLoading] = useState(false);
@@ -151,12 +177,69 @@ export function SqlWorkspace({
     top: number;
     maxWidth: number;
   } | null>(null);
-  const [sql, setSql] = useState("");
+  const [sql, setSqlState] = useState(notebookInitial?.sql ?? "");
+  const latestSql = useRef(sql);
+  const setSql = useCallback((update: SetStateAction<string>) => {
+    const next = typeof update === "function" ? update(latestSql.current) : update;
+    latestSql.current = next;
+    setSqlState(next);
+  }, []);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<SqlStatus | null>(null);
   const [planSnapshot, setPlanSnapshot] = useState<PendingResult | null>(null);
-  const [result, setResult] = useState<Result | null>(null);
+  const [result, setResult] = useState<Result | null>(notebookInitial?.result ?? null);
+  const notebookView = useRef({
+    draftPlan: notebookInitial?.draftPlan ?? {
+      filters: [],
+      search: null,
+      sort: [],
+      projection: [],
+    },
+    committedPlan: notebookInitial?.committedPlan ?? {
+      filters: [],
+      search: null,
+      sort: [],
+      projection: [],
+    },
+    grid: notebookInitial?.grid ?? { order: [], hidden: [], widths: {} },
+  });
+  const notebookPendingExecution = useRef<SqlExecutionSnapshot | null>(null);
+  const notebookChange = useRef(onNotebookChange);
+  notebookChange.current = onNotebookChange;
+  if (notebookHandle)
+    notebookHandle.current = {
+      capture: () => ({
+        sql: latestSql.current,
+        tables: notebookSqlBindings(
+          tableBindings(latestTables.current),
+          notebookInitial?.tables ?? [],
+          sources,
+        ),
+        result: resultRef.current,
+        pendingExecution: notebookPendingExecution.current ?? pendingResultRef.current?.execution,
+        omittedResult: notebookInitial?.omittedResult,
+        ...notebookView.current,
+      }),
+      retire: () => {
+        mounted.current = false;
+        const run = currentRun.current;
+        if (run) {
+          run.cancelRequested = true;
+          run.queueAbort.abort();
+          void disposeUnpublishedRun(run);
+        }
+      },
+      resume: () => {
+        mounted.current = true;
+        setStatus((old) =>
+          busyStatus(old) ? { ...old!, state: "cancelled", phase: "cancelled" } : old,
+        );
+      },
+    };
+  useEffect(() => {
+    notebookChange.current?.();
+  }, [sql, tables, result]);
   const [exporting, setExporting] = useState(false);
   const exportInProgress = useRef(false);
   const onExportBusyChange = useCallback((busy: boolean) => {
@@ -178,7 +261,7 @@ export function SqlWorkspace({
     opened = useRef(false),
     sourceGeneration = useRef(0),
     sequence = useRef(0);
-  const resultRef = useRef<Result | null>(null),
+  const resultRef = useRef<Result | null>(notebookInitial?.result ?? null),
     pendingResultRef = useRef<PendingResult | null>(null);
   const currentRun = useRef<{
     runId: string;
@@ -187,8 +270,17 @@ export function SqlWorkspace({
     queueAbort: AbortController;
     disposal?: Promise<void>;
   } | null>(null);
-  const latestTables = useRef(tables);
-  latestTables.current = tables;
+  const releasedOnUnmount = useRef(new Set<string>());
+  const notebookExecutionState = status?.state;
+  useEffect(() => {
+    if (
+      notebookExecutionState &&
+      notebookExecutionState !== "running" &&
+      notebookExecutionState !== "queued" &&
+      !pendingResultRef.current
+    )
+      notebookPendingExecution.current = null;
+  }, [notebookExecutionState]);
   const activeRef = useRef(active);
   activeRef.current = active;
   const initializedSource = useRef(false);
@@ -277,7 +369,15 @@ export function SqlWorkspace({
       .describeTables(JSON.parse(sourcesKey) as SqlSourceIdentity[])
       .then((descriptors) => {
         if (!mounted.current || generation !== sourceGeneration.current) return;
-        setTables((old) => reconcileSqlTables(descriptors, old));
+        setTables((old) =>
+          reconcileSqlTables(descriptors, old).map((table) => {
+            if (old.some((existing) => sourceKey(existing) === sourceKey(table))) return table;
+            const saved = notebookInitial?.tables.find(
+              (binding) => sourceKey(binding) === sourceKey(table),
+            );
+            return saved ? { ...table, alias: saved.alias, columnMode: saved.columnMode } : table;
+          }),
+        );
       })
       .catch((cause) => {
         if (mounted.current && generation === sourceGeneration.current)
@@ -286,7 +386,7 @@ export function SqlWorkspace({
       .finally(() => {
         if (mounted.current && generation === sourceGeneration.current) setSourceLoading(false);
       });
-  }, [active, api, sourcesKey, sources.length, sourceRetry]);
+  }, [active, api, sourcesKey, sources.length, sourceRetry, notebookInitial, setTables]);
 
   useEffect(() => {
     if (!initialSource || initializedSource.current) return;
@@ -296,7 +396,7 @@ export function SqlWorkspace({
     initializedSource.current = true;
     setSelectedKey(key);
     setSql((current) => current || `SELECT * FROM ${quoteSqlIdentifier(table.alias)} LIMIT 100;`);
-  }, [initialSource, tables]);
+  }, [initialSource, tables, setSql]);
 
   const disposeUnpublishedRun = useCallback(
     async (run: NonNullable<typeof currentRun.current>) => {
@@ -322,18 +422,27 @@ export function SqlWorkspace({
 
   useEffect(() => {
     mounted.current = true;
+    const released = releasedOnUnmount.current;
     return () => {
       mounted.current = false;
-      const run = currentRun.current;
-      if (run) {
-        run.cancelRequested = true;
-        run.queueAbort.abort();
-        void disposeUnpublishedRun(run);
-      }
-      const snapshots = [resultRef.current?.status, pendingResultRef.current?.status].filter(
-        (s): s is SqlStatus => Boolean(s?.resultId),
-      );
-      snapshots.forEach((s) => void api?.releaseResult(s.runId, s.resultId!).catch(() => {}));
+      queueMicrotask(() => {
+        if (mounted.current) return;
+        const run = currentRun.current;
+        if (run) {
+          run.cancelRequested = true;
+          run.queueAbort.abort();
+          void disposeUnpublishedRun(run);
+        }
+        const snapshots = [resultRef.current?.status, pendingResultRef.current?.status].filter(
+          (s): s is SqlStatus => Boolean(s?.resultId),
+        );
+        for (const status of snapshots) {
+          const key = JSON.stringify([status.runId, status.resultId]);
+          if (released.has(key)) continue;
+          released.add(key);
+          void api?.releaseResult(status.runId, status.resultId!).catch(() => {});
+        }
+      });
     };
   }, [api, disposeUnpublishedRun]);
 
@@ -397,6 +506,12 @@ export function SqlWorkspace({
       return;
     }
     const previous = resultRef.current;
+    notebookPendingExecution.current = null;
+    notebookView.current = {
+      draftPlan: { filters: [], search: null, sort: [], projection: [] },
+      committedPlan: { filters: [], search: null, sort: [], projection: [] },
+      grid: { order: [], hidden: [], widths: {} },
+    };
     const value = { status: next, page, summary: resultSummary(next), execution };
     resultRef.current = value;
     setResult(value);
@@ -416,12 +531,14 @@ export function SqlWorkspace({
       setOutput("messages");
       return;
     }
-    const runId = `sql-${workspaceId ?? "standalone"}-${Date.now()}-${++sequence.current}`;
+    const runId = `sql-${crypto.randomUUID()}-${++sequence.current}`;
     const request = { runId, sql: statement, action, tables: tableBindings(latestTables.current) };
     const execution = captureSqlExecution(request, draft);
+    notebookPendingExecution.current = execution;
     try {
       validateSqlRequest(request);
     } catch (cause) {
+      notebookPendingExecution.current = null;
       setError(errorMessage(cause));
       setOutput("messages");
       return;
@@ -1121,29 +1238,49 @@ export function SqlWorkspace({
                 </div>
               )}
               {result && resultSnapshot?.resultId && api ? (
-                <SqlResults
-                  key={resultSnapshot.resultId}
-                  active={active && output === "result"}
-                  api={api}
-                  backend={backend}
-                  busy={busy}
-                  runId={resultSnapshot.runId}
-                  resultId={resultSnapshot.resultId}
-                  columns={resultSnapshot.columns}
-                  summary={result.summary}
-                  page={result.page}
-                  settings={settings}
-                  context={resultContext}
-                  onSendChart={onSendChart}
-                  onChartSelection={onChartSelection}
-                  onClear={() => void clearResult()}
-                  onExportBusyChange={onExportBusyChange}
-                  onOpenCopySettings={onOpenCopySettings}
-                  onReadError={(cause) => setPageError(errorMessage(cause))}
-                />
+                <>
+                  {result.savedAt && (
+                    <p
+                      className="notebook-saved-result"
+                      role="status"
+                      title={`Saved result · ${result.savedAt}. Loaded from this notebook. Run the SQL in this tab to replace it with a new result.`}
+                    >
+                      Saved result · {result.savedAt}. Loaded from this notebook. Run the SQL in
+                      this tab to replace it with a new result.
+                    </p>
+                  )}
+                  <SqlResults
+                    key={resultSnapshot.resultId}
+                    active={active && output === "result"}
+                    api={api}
+                    backend={backend}
+                    busy={busy}
+                    runId={resultSnapshot.runId}
+                    resultId={resultSnapshot.resultId}
+                    columns={resultSnapshot.columns}
+                    summary={result.summary}
+                    page={result.page}
+                    settings={settings}
+                    context={resultContext}
+                    notebookState={notebookView.current}
+                    onNotebookViewChange={(view) => {
+                      const changed = JSON.stringify(notebookView.current) !== JSON.stringify(view);
+                      notebookView.current = view;
+                      if (changed) notebookChange.current?.();
+                    }}
+                    onSendChart={onSendChart}
+                    onChartSelection={onChartSelection}
+                    onClear={() => void clearResult()}
+                    onExportBusyChange={onExportBusyChange}
+                    onOpenCopySettings={onOpenCopySettings}
+                    onReadError={(cause) => setPageError(errorMessage(cause))}
+                  />
+                </>
               ) : (
                 <div className="sql-empty">
-                  Run a query to view its result. Input files are read-only.
+                  {notebookInitial?.omittedResult
+                    ? "The previous result was not saved in this notebook. Run the SQL in this tab to create a new result from the connected files. Your current SQL may differ from the query that produced the previous result."
+                    : "Run a query to view its result. Input files are read-only."}
                 </div>
               )}
               {pageError && !pendingResult && (

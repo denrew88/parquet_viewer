@@ -347,6 +347,7 @@ impl CsvSource {
             row_count_status: state.status.clone(),
             column_count,
             row_group_count: 0,
+            column_labels: None,
             columns,
             row_groups: Vec::new(),
             csv_metadata: Some(csv_metadata),
@@ -613,6 +614,113 @@ impl CsvSource {
             return Err(DataError::invalid_request(format!(
                 "CSV profile conversion failed for columns: {}",
                 fail_columns.join(", ")
+            )));
+        }
+        Ok(replacement)
+    }
+
+    pub(crate) fn prepare_notebook_profile(
+        &self,
+        profile: &CsvParsingProfile,
+        cancel: &AtomicBool,
+        progress: &mut dyn FnMut(u64, u64) -> Result<(), DataError>,
+    ) -> Result<Self, DataError> {
+        if cancel.load(Ordering::Acquire) {
+            return Err(DataError::task_cancelled());
+        }
+        let mut replacement = Self::open_generation(
+            &self.path,
+            self.header_mode,
+            self.generation.saturating_add(1),
+        )?;
+        if cancel.load(Ordering::Acquire) {
+            return Err(DataError::task_cancelled());
+        }
+        let raw = replacement.raw_summary();
+        replacement.profile = normalize_profile(profile, &raw.columns)?;
+        let (_, inferences) = replacement.effective_profile_and_inferences(&raw.columns);
+        validate_resolved_profile(&replacement.profile, &inferences)?;
+        let fail_columns = replacement
+            .profile
+            .columns
+            .iter()
+            .enumerate()
+            .filter(|(_, column)| {
+                column.failure_policy == crate::domain::CsvConversionFailurePolicy::Fail
+            })
+            .map(|(index, column)| {
+                (
+                    index,
+                    column,
+                    resolved_type(replacement.profile.mode, column, &inferences[index]),
+                )
+            })
+            .collect::<Vec<_>>();
+        if fail_columns.is_empty() {
+            // Saved preserve-invalid/as-null settings do not promise a clean
+            // full file. The existing read/query conversion path preserves or
+            // nulls invalid values, so another full conversion scan is wasted.
+            progress(0, 0)?;
+            if cancel.load(Ordering::Acquire) {
+                return Err(DataError::task_cancelled());
+            }
+            return Ok(replacement);
+        }
+        let mut reader = new_reader(&replacement.path)?;
+        let mut record = ByteRecord::new();
+        if replacement.header_used {
+            read_record_checked(&replacement.path, &mut reader, &mut record)?;
+        }
+        let mut rows = 0u64;
+        let mut reported_bytes = 0u64;
+        let mut invalid = HashSet::new();
+        progress(0, reader.position().byte())?;
+        loop {
+            if cancel.load(Ordering::Acquire) {
+                return Err(DataError::task_cancelled());
+            }
+            if !read_record_checked(&replacement.path, &mut reader, &mut record)? {
+                break;
+            }
+            let decoded = decode_record(&replacement.path, &record, reader.position().byte())?;
+            if decoded.len() > replacement.profile.columns.len() {
+                return Err(DataError::invalid_request(
+                    "CSV schema changed while the notebook parsing profile was being validated.",
+                ));
+            }
+            for (index, column, target) in &fail_columns {
+                let value = convert_value(
+                    decoded.get(*index).map_or("", String::as_str),
+                    *target,
+                    column,
+                );
+                if value.state == DataValueState::Invalid {
+                    invalid.insert(*index);
+                }
+            }
+            rows += 1;
+            let bytes = reader.position().byte();
+            if rows.is_multiple_of(32_768) || bytes.saturating_sub(reported_bytes) >= 1024 * 1024 {
+                progress(rows, bytes)?;
+                reported_bytes = bytes;
+            }
+        }
+        progress(rows, reader.position().byte())?;
+        if cancel.load(Ordering::Acquire) {
+            return Err(DataError::task_cancelled());
+        }
+        if !invalid.is_empty() {
+            let names = replacement
+                .profile
+                .columns
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| invalid.contains(index))
+                .map(|(_, column)| column.source_name.as_str())
+                .collect::<Vec<_>>();
+            return Err(DataError::invalid_request(format!(
+                "CSV profile conversion failed for columns: {}",
+                names.join(", ")
             )));
         }
         Ok(replacement)
@@ -1084,6 +1192,16 @@ impl CsvProfileConfigurable for CsvSource {
         profile: &CsvParsingProfile,
     ) -> Result<Box<dyn TabularSource>, DataError> {
         CsvSource::prepare_profile(self, profile)
+            .map(|source| Box::new(source) as Box<dyn TabularSource>)
+    }
+
+    fn prepare_notebook_profile(
+        &self,
+        profile: &CsvParsingProfile,
+        cancel: &AtomicBool,
+        progress: &mut dyn FnMut(u64, u64) -> Result<(), DataError>,
+    ) -> Result<Box<dyn TabularSource>, DataError> {
+        CsvSource::prepare_notebook_profile(self, profile, cancel, progress)
             .map(|source| Box::new(source) as Box<dyn TabularSource>)
     }
 }
@@ -3394,6 +3512,10 @@ fn projection_indices_bounded(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "notebook_csv_profile_tests.rs"]
+mod notebook_profile_tests;
 
 #[cfg(test)]
 mod tests {

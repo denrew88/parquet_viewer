@@ -8,8 +8,12 @@ export function clampQueryPane(totalHeight: number, preferred: number | null) {
     Math.floor(Number.isFinite(totalHeight) ? totalHeight : 0) - QUERY_SEPARATOR_PX,
   );
   const compact = available < 485;
-  const minimumQuery = compact ? 125 : 140;
-  const minimumOutput = compact ? 270 : 280;
+  // Short windows omit the two redundant inline help notes. Reserve output for
+  // its saved-result notice, tools, one complete 48px row and scrollbar clearance.
+  const minimumQuery = compact ? 64 : 140;
+  // Compact windows above 700px retain the normal larger toolbars and editor
+  // hints, so their output reservation must account for that additional chrome.
+  const minimumOutput = available < 520 ? 332 : available < 650 ? 384 : 280;
   const fits = available >= minimumQuery + minimumOutput;
   const min = fits ? minimumQuery : Math.floor(available * 0.4);
   const max = fits ? available - minimumOutput : min;

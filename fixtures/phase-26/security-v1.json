@@ -1,0 +1,2018 @@
+{
+  "formatVersion": 1,
+  "modelCases": [
+    {
+      "name": "valid-empty",
+      "accepted": true,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "valid-resized-percent-min-height",
+      "accepted": true,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": 50,
+                  "height": 170,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "valid-full-width-max-height",
+      "accepted": true,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": 100,
+                  "height": 520,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-width-0",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": 0,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-width--1",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": -1,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-width-100.0001",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": 100.0001,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-width-50",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": "50",
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-width-true",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": true,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-height-169",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 169,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-height-521",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 521,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-height-380",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": "380",
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-height-true",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": true,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-kind-int-12",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": 123,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-kind-bool-13",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": true,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-kind-dict-14",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": {},
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-kind-list-15",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": [],
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-kind-str-16",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": "pie",
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "missing-kind",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "future-version",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 2,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "wrong-format",
+      "accepted": false,
+      "workspace": {
+        "format": "Jupyter Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "unknown-manifest-field",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        },
+        "untrustedExtra": "ignored?"
+      }
+    },
+    {
+      "name": "duplicate-sheet-card-id",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "sheet-quality001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-active-fileId-bool",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": false,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-active-fileId-int",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": 123,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-active-fileId-list",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": [],
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-active-sqlTabId-bool",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": false,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-active-sqlTabId-int",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": 123,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-active-sqlTabId-list",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": [],
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-active-sheetId-bool",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": false,
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-active-sheetId-int",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": 123,
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-active-sheetId-list",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": [],
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-tab-lastResultId-number",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [
+            {
+              "id": "sqltab-quality01",
+              "name": "Query",
+              "sql": "SELECT 1;",
+              "bindings": [],
+              "originSourceId": null,
+              "lastResultId": 123,
+              "resultView": {
+                "draftPlan": {
+                  "filters": [],
+                  "search": null,
+                  "sort": [],
+                  "projection": []
+                },
+                "committedPlan": {
+                  "filters": [],
+                  "search": null,
+                  "sort": [],
+                  "projection": []
+                },
+                "grid": {
+                  "order": [],
+                  "hidden": [],
+                  "widths": {}
+                }
+              }
+            }
+          ],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-tab-originSourceId-number",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [
+            {
+              "id": "sqltab-quality01",
+              "name": "Query",
+              "sql": "SELECT 1;",
+              "bindings": [],
+              "originSourceId": 123,
+              "lastResultId": null,
+              "resultView": {
+                "draftPlan": {
+                  "filters": [],
+                  "search": null,
+                  "sort": [],
+                  "projection": []
+                },
+                "committedPlan": {
+                  "filters": [],
+                  "search": null,
+                  "sort": [],
+                  "projection": []
+                },
+                "grid": {
+                  "order": [],
+                  "hidden": [],
+                  "widths": {}
+                }
+              }
+            }
+          ],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-filter-missing-column",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": {
+                    "equals": 123
+                  },
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-percent-zoom",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": {
+                    "x": {
+                      "start": -1,
+                      "end": 100
+                    },
+                    "y": {
+                      "start": 0,
+                      "end": 100
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-zero-span-zoom",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {},
+                  "width": null,
+                  "height": 380,
+                  "view": {
+                    "x": {
+                      "startValue": 2,
+                      "endValue": 2
+                    },
+                    "y": {
+                      "start": 0,
+                      "end": 100
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "unknown-option",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {
+                    "javascript": "alert(1)"
+                  },
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid-log-scale",
+      "accepted": false,
+      "workspace": {
+        "format": "Data Viewer Notebook",
+        "formatVersion": 1,
+        "id": "workspace-quality01",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "savedAt": "2026-12-06T00:00:00Z",
+        "sources": [],
+        "results": [],
+        "blocks": [],
+        "state": {
+          "data": [],
+          "sql": [],
+          "charts": [
+            {
+              "id": "sheet-quality001",
+              "name": "Quality sheet",
+              "cards": [
+                {
+                  "id": "card-quality0001",
+                  "title": "Unconfigured chart",
+                  "kind": null,
+                  "binding": null,
+                  "x": null,
+                  "y": null,
+                  "filter": null,
+                  "options": {
+                    "xScale": "log2"
+                  },
+                  "width": null,
+                  "height": 380,
+                  "view": null
+                }
+              ]
+            }
+          ],
+          "active": {
+            "workspace": "charts",
+            "fileId": null,
+            "sqlTabId": null,
+            "sheetId": "sheet-quality001",
+            "selectedCards": {}
+          }
+        }
+      }
+    }
+  ],
+  "pathCases": [
+    {
+      "path": "C:/analysis/orders.parquet",
+      "accepted": true
+    },
+    {
+      "path": "C:/분석 폴더/orders.parquet",
+      "accepted": true
+    },
+    {
+      "path": "\\\\?\\C:\\analysis\\orders.parquet",
+      "accepted": true
+    },
+    {
+      "path": "relative/orders.parquet",
+      "accepted": false
+    },
+    {
+      "path": "\\\\untrusted.invalid\\share\\orders.parquet",
+      "accepted": false
+    },
+    {
+      "path": "\\\\?\\UNC\\untrusted.invalid\\share\\orders.parquet",
+      "accepted": false
+    },
+    {
+      "path": "\\\\?\\unc\\untrusted.invalid\\share\\orders.parquet",
+      "accepted": false
+    },
+    {
+      "path": "\\\\.\\pipe\\dvnb-untrusted",
+      "accepted": false
+    },
+    {
+      "path": "\\\\?\\GLOBALROOT\\Device\\HarddiskVolume1\\orders.parquet",
+      "accepted": false
+    },
+    {
+      "path": "C:/analysis/orders.parquet:stream",
+      "accepted": false
+    },
+    {
+      "path": "C:/analysis/CON.parquet",
+      "accepted": false
+    },
+    {
+      "path": "C:/analysis/COM1.parquet",
+      "accepted": false
+    },
+    {
+      "path": "C:/analysis/LPT9.parquet",
+      "accepted": false
+    },
+    {
+      "path": "C:/analysis/orders.parquet.",
+      "accepted": false
+    }
+  ],
+  "archiveCases": [
+    {
+      "name": "valid-empty",
+      "accepted": true,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwECFAAUAAAAAABIjIZdgykSky4CAAAuAgAADgAAAAAAAAAAAAAAgAEAAAAAd29ya3NwYWNlLmpzb25QSwUGAAAAAAEAAQA8AAAAWgIAAAAA"
+    },
+    {
+      "name": "unsafe-path-00",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwMEFAAAAAAASIyGXUAdeAAIAAAACAAAAA0AAAAuLi9lc2NhcGUuY3N2bm90IGRhdGFQSwECFAAUAAAAAABIjIZdgykSky4CAAAuAgAADgAAAAAAAAAAAAAAgAEAAAAAd29ya3NwYWNlLmpzb25QSwECFAAUAAAAAABIjIZdQB14AAgAAAAIAAAADQAAAAAAAAAAAAAAgAFaAgAALi4vZXNjYXBlLmNzdlBLBQYAAAAAAgACAHcAAACNAgAAAAA="
+    },
+    {
+      "name": "unsafe-path-01",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwMEFAAAAAAASIyGXUAdeAAIAAAACAAAAAsAAAAvZXNjYXBlLmNzdm5vdCBkYXRhUEsBAhQAFAAAAAAASIyGXYMpEpMuAgAALgIAAA4AAAAAAAAAAAAAAIABAAAAAHdvcmtzcGFjZS5qc29uUEsBAhQAFAAAAAAASIyGXUAdeAAIAAAACAAAAAsAAAAAAAAAAAAAAIABWgIAAC9lc2NhcGUuY3N2UEsFBgAAAAACAAIAdQAAAIsCAAAAAA=="
+    },
+    {
+      "name": "unsafe-path-02",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwMEFAAAAAAASIyGXUAdeAAIAAAACAAAAA0AAABDOi9lc2NhcGUuY3N2bm90IGRhdGFQSwECFAAUAAAAAABIjIZdgykSky4CAAAuAgAADgAAAAAAAAAAAAAAgAEAAAAAd29ya3NwYWNlLmpzb25QSwECFAAUAAAAAABIjIZdQB14AAgAAAAIAAAADQAAAAAAAAAAAAAAgAFaAgAAQzovZXNjYXBlLmNzdlBLBQYAAAAAAgACAHcAAACNAgAAAAA="
+    },
+    {
+      "name": "unsafe-path-03",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwMEFAAAAAAASIyGXUAdeAAIAAAACAAAABIAAAAvL3NlcnZlci9zaGFyZS5jc3Zub3QgZGF0YVBLAQIUABQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAAAAAAAAAAACAAQAAAAB3b3Jrc3BhY2UuanNvblBLAQIUABQAAAAAAEiMhl1AHXgACAAAAAgAAAASAAAAAAAAAAAAAACAAVoCAAAvL3NlcnZlci9zaGFyZS5jc3ZQSwUGAAAAAAIAAgB8AAAAkgIAAAAA"
+    },
+    {
+      "name": "unsafe-path-04",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwMEFAAAAAAASIyGXUAdeAAIAAAACAAAABIAAABzb3VyY2VzL2VzY2FwZS5jc3Zub3QgZGF0YVBLAQIUABQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAAAAAAAAAAACAAQAAAAB3b3Jrc3BhY2UuanNvblBLAQIUABQAAAAAAEiMhl1AHXgACAAAAAgAAAASAAAAAAAAAAAAAACAAVoCAABzb3VyY2VzL2VzY2FwZS5jc3ZQSwUGAAAAAAIAAgB8AAAAkgIAAAAA"
+    },
+    {
+      "name": "unsafe-path-05",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwMEFAAAAAAASIyGXUAdeAAIAAAACAAAABMAAABzb3VyY2VzLy9lc2NhcGUuY3N2bm90IGRhdGFQSwECFAAUAAAAAABIjIZdgykSky4CAAAuAgAADgAAAAAAAAAAAAAAgAEAAAAAd29ya3NwYWNlLmpzb25QSwECFAAUAAAAAABIjIZdQB14AAgAAAAIAAAAEwAAAAAAAAAAAAAAgAFaAgAAc291cmNlcy8vZXNjYXBlLmNzdlBLBQYAAAAAAgACAH0AAACTAgAAAAA="
+    },
+    {
+      "name": "unsafe-path-06",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwMEFAAAAAAASIyGXUAdeAAIAAAACAAAABQAAABzb3VyY2VzLy4vZXNjYXBlLmNzdm5vdCBkYXRhUEsBAhQAFAAAAAAASIyGXYMpEpMuAgAALgIAAA4AAAAAAAAAAAAAAIABAAAAAHdvcmtzcGFjZS5qc29uUEsBAhQAFAAAAAAASIyGXUAdeAAIAAAACAAAABQAAAAAAAAAAAAAAIABWgIAAHNvdXJjZXMvLi9lc2NhcGUuY3N2UEsFBgAAAAACAAIAfgAAAJQCAAAAAA=="
+    },
+    {
+      "name": "unsafe-path-07",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwMEFAAAAAAASIyGXUAdeAAIAAAACAAAABUAAABzb3VyY2VzLy4uL2VzY2FwZS5jc3Zub3QgZGF0YVBLAQIUABQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAAAAAAAAAAACAAQAAAAB3b3Jrc3BhY2UuanNvblBLAQIUABQAAAAAAEiMhl1AHXgACAAAAAgAAAAVAAAAAAAAAAAAAACAAVoCAABzb3VyY2VzLy4uL2VzY2FwZS5jc3ZQSwUGAAAAAAIAAgB/AAAAlQIAAAAA"
+    },
+    {
+      "name": "unsafe-path-08",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwMEFAAAAAAASIyGXUAdeAAIAAAACAAAAA8AAABzb3VyY2VzL0NPTi5jc3Zub3QgZGF0YVBLAQIUABQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAAAAAAAAAAACAAQAAAAB3b3Jrc3BhY2UuanNvblBLAQIUABQAAAAAAEiMhl1AHXgACAAAAAgAAAAPAAAAAAAAAAAAAACAAVoCAABzb3VyY2VzL0NPTi5jc3ZQSwUGAAAAAAIAAgB5AAAAjwIAAAAA"
+    },
+    {
+      "name": "unsafe-path-09",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwMEFAAAAAAASIyGXUAdeAAIAAAACAAAABAAAABzb3VyY2VzL0xQVDEuY3N2bm90IGRhdGFQSwECFAAUAAAAAABIjIZdgykSky4CAAAuAgAADgAAAAAAAAAAAAAAgAEAAAAAd29ya3NwYWNlLmpzb25QSwECFAAUAAAAAABIjIZdQB14AAgAAAAIAAAAEAAAAAAAAAAAAAAAgAFaAgAAc291cmNlcy9MUFQxLmNzdlBLBQYAAAAAAgACAHoAAACQAgAAAAA="
+    },
+    {
+      "name": "unsafe-path-10",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwMEFAAAAAAASIyGXUAdeAAIAAAACAAAABAAAABzb3VyY2VzL2E6c3RyZWFtbm90IGRhdGFQSwECFAAUAAAAAABIjIZdgykSky4CAAAuAgAADgAAAAAAAAAAAAAAgAEAAAAAd29ya3NwYWNlLmpzb25QSwECFAAUAAAAAABIjIZdQB14AAgAAAAIAAAAEAAAAAAAAAAAAAAAgAFaAgAAc291cmNlcy9hOnN0cmVhbVBLBQYAAAAAAgACAHoAAACQAgAAAAA="
+    },
+    {
+      "name": "unsafe-path-11",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwMEFAAAAAAASIyGXUAdeAAIAAAACAAAAAoAAABzb3VyY2VzL2Eubm90IGRhdGFQSwECFAAUAAAAAABIjIZdgykSky4CAAAuAgAADgAAAAAAAAAAAAAAgAEAAAAAd29ya3NwYWNlLmpzb25QSwECFAAUAAAAAABIjIZdQB14AAgAAAAIAAAACgAAAAAAAAAAAAAAgAFaAgAAc291cmNlcy9hLlBLBQYAAAAAAgACAHQAAACKAgAAAAA="
+    },
+    {
+      "name": "unsafe-path-12",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwMEFAAAAAAASIyGXUAdeAAIAAAACAAAAAoAAABzb3VyY2VzL2Egbm90IGRhdGFQSwECFAAUAAAAAABIjIZdgykSky4CAAAuAgAADgAAAAAAAAAAAAAAgAEAAAAAd29ya3NwYWNlLmpzb25QSwECFAAUAAAAAABIjIZdQB14AAgAAAAIAAAACgAAAAAAAAAAAAAAgAFaAgAAc291cmNlcy9hIFBLBQYAAAAAAgACAHQAAACKAgAAAAA="
+    },
+    {
+      "name": "unsafe-path-13",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwMEFAAACAAASIyGXUAdeAAIAAAACAAAAA4AAABzb3VyY2VzL8OpLmNzdm5vdCBkYXRhUEsBAhQAFAAAAAAASIyGXYMpEpMuAgAALgIAAA4AAAAAAAAAAAAAAIABAAAAAHdvcmtzcGFjZS5qc29uUEsBAhQAFAAACAAASIyGXUAdeAAIAAAACAAAAA4AAAAAAAAAAAAAAIABWgIAAHNvdXJjZXMvw6kuY3N2UEsFBgAAAAACAAIAeAAAAI4CAAAAAA=="
+    },
+    {
+      "name": "case-aliased-manifest",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwMEFAAAAAAASIyGXYMpEpMuAgAALgIAAA4AAABXT1JLU1BBQ0UuanNvbnsiZm9ybWF0IjoiRGF0YSBWaWV3ZXIgTm90ZWJvb2siLCJmb3JtYXRWZXJzaW9uIjoxLCJpZCI6IndvcmtzcGFjZS1xdWFsaXR5MDEiLCJjcmVhdGVkQXQiOiIyMDI2LTEyLTA2VDAwOjAwOjAwWiIsInNhdmVkQXQiOiIyMDI2LTEyLTA2VDAwOjAwOjAwWiIsInNvdXJjZXMiOltdLCJyZXN1bHRzIjpbXSwiYmxvY2tzIjpbXSwic3RhdGUiOnsiZGF0YSI6W10sInNxbCI6W10sImNoYXJ0cyI6W3siaWQiOiJzaGVldC1xdWFsaXR5MDAxIiwibmFtZSI6IlF1YWxpdHkgc2hlZXQiLCJjYXJkcyI6W3siaWQiOiJjYXJkLXF1YWxpdHkwMDAxIiwidGl0bGUiOiJVbmNvbmZpZ3VyZWQgY2hhcnQiLCJraW5kIjpudWxsLCJiaW5kaW5nIjpudWxsLCJ4IjpudWxsLCJ5IjpudWxsLCJmaWx0ZXIiOm51bGwsIm9wdGlvbnMiOnt9LCJ3aWR0aCI6bnVsbCwiaGVpZ2h0IjozODAsInZpZXciOm51bGx9XX1dLCJhY3RpdmUiOnsid29ya3NwYWNlIjoiY2hhcnRzIiwiZmlsZUlkIjpudWxsLCJzcWxUYWJJZCI6bnVsbCwic2hlZXRJZCI6InNoZWV0LXF1YWxpdHkwMDEiLCJzZWxlY3RlZENhcmRzIjp7fX19fVBLAQIUABQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAAAAAAAAAAACAAQAAAAB3b3Jrc3BhY2UuanNvblBLAQIUABQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAAAAAAAAAAACAAVoCAABXT1JLU1BBQ0UuanNvblBLBQYAAAAAAgACAHgAAAC0BAAAAAA="
+    },
+    {
+      "name": "unreferenced-payload",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwMEFAAAAAAASIyGXQ/pW80FAAAABQAAABsAAABzb3VyY2VzL29ycGhhbi9vcmlnaW5hbC5jc3ZpZAoxClBLAQIUABQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAAAAAAAAAAACAAQAAAAB3b3Jrc3BhY2UuanNvblBLAQIUABQAAAAAAEiMhl0P6VvNBQAAAAUAAAAbAAAAAAAAAAAAAACAAVoCAABzb3VyY2VzL29ycGhhbi9vcmlnaW5hbC5jc3ZQSwUGAAAAAAIAAgCFAAAAmAIAAAAA"
+    },
+    {
+      "name": "unsupported-deflate",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAIAEiMhl2DKRKTKgEAAC4CAAAOAAAAd29ya3NwYWNlLmpzb26FUctugzAQ/BW0Z5AglaKKW9VecolUKc2hVQ6OWcDCsRN7SRoh/r2LeTSXqojDrHfGO57toLTuJAhyeBMkor3CG7poawmP1jYQT/09Oq+sgTyLQRXMvlnX+LOQmFxaoRXd04zJ0qEgLF6G+1bpap1kqyRd79I0D/8nU7y4/kOwrZPoIf86xODQt5qm4qitbCbsiQdB3kHBtqejix6BrIULmm706mtEWnwGo0acWA3v41kUGIN/4YoH4VD+6oKQFOlB+WGkNaWqWodFFAZys1GGZabVms0yVqaay+8Z3GdQKk3o5sqeifPl2V0fw00VVM+dGlVVc15Pz2kMV97P2OgPPT9VSFLXkMOykMH3GECYgZvFEge0E8eHenj15o+EPGqUvMvXMZKu5+8HUEsBAhQAFAAAAAgASIyGXYMpEpMqAQAALgIAAA4AAAAAAAAAAAAAAIABAAAAAHdvcmtzcGFjZS5qc29uUEsFBgAAAAABAAEAPAAAAFYBAAAAAA=="
+    },
+    {
+      "name": "symlink-entry",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwMEFAAAAAAAAAAhABeiF18RAAAAEQAAABkAAABzb3VyY2VzL2xpbmsvb3JpZ2luYWwuY3N2Li4vLi4vb3V0c2lkZS5jc3ZQSwECFAAUAAAAAABIjIZdgykSky4CAAAuAgAADgAAAAAAAAAAAAAAgAEAAAAAd29ya3NwYWNlLmpzb25QSwECFAMUAAAAAAAAACEAF6IXXxEAAAARAAAAGQAAAAAAAAAAAAAA/6FaAgAAc291cmNlcy9saW5rL29yaWdpbmFsLmNzdlBLBQYAAAAAAgACAIMAAACiAgAAAAA="
+    },
+    {
+      "name": "truncated-end",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwECFAAUAAAAAABIjIZdgykSky4CAAAuAgAADgAAAAAAAAAAAAAAgAEAAAAAd29ya3NwYWNlLmpzb25QSwUGAAAAAAEAAQA8"
+    },
+    {
+      "name": "local-central-name-mismatch",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAeG9ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwECFAAUAAAAAABIjIZdgykSky4CAAAuAgAADgAAAAAAAAAAAAAAgAEAAAAAd29ya3NwYWNlLmpzb25QSwUGAAAAAAEAAQA8AAAAWgIAAAAA"
+    },
+    {
+      "name": "manifest-crc-corruption",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvc21hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwECFAAUAAAAAABIjIZdgykSky4CAAAuAgAADgAAAAAAAAAAAAAAgAEAAAAAd29ya3NwYWNlLmpzb25QSwUGAAAAAAEAAQA8AAAAWgIAAAAA"
+    },
+    {
+      "name": "too-many-entries",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwECFAAUAAAAAABIjIZdgykSky4CAAAuAgAADgAAAAAAAAAAAAAAgAEAAAAAd29ya3NwYWNlLmpzb25QSwUGAAAAAAEQARA8AAAAWgIAAAAA"
+    },
+    {
+      "name": "encrypted-entry-flag",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAQAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwECFAAUAAEAAABIjIZdgykSky4CAAAuAgAADgAAAAAAAAAAAAAAgAEAAAAAd29ya3NwYWNlLmpzb25QSwUGAAAAAAEAAQA8AAAAWgIAAAAA"
+    },
+    {
+      "name": "forged-manifest-size",
+      "accepted": false,
+      "bytesBase64": "UEsDBBQAAAAAAEiMhl2DKRKTLgIAAC4CAAAOAAAAd29ya3NwYWNlLmpzb257ImZvcm1hdCI6IkRhdGEgVmlld2VyIE5vdGVib29rIiwiZm9ybWF0VmVyc2lvbiI6MSwiaWQiOiJ3b3Jrc3BhY2UtcXVhbGl0eTAxIiwiY3JlYXRlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzYXZlZEF0IjoiMjAyNi0xMi0wNlQwMDowMDowMFoiLCJzb3VyY2VzIjpbXSwicmVzdWx0cyI6W10sImJsb2NrcyI6W10sInN0YXRlIjp7ImRhdGEiOltdLCJzcWwiOltdLCJjaGFydHMiOlt7ImlkIjoic2hlZXQtcXVhbGl0eTAwMSIsIm5hbWUiOiJRdWFsaXR5IHNoZWV0IiwiY2FyZHMiOlt7ImlkIjoiY2FyZC1xdWFsaXR5MDAwMSIsInRpdGxlIjoiVW5jb25maWd1cmVkIGNoYXJ0Iiwia2luZCI6bnVsbCwiYmluZGluZyI6bnVsbCwieCI6bnVsbCwieSI6bnVsbCwiZmlsdGVyIjpudWxsLCJvcHRpb25zIjp7fSwid2lkdGgiOm51bGwsImhlaWdodCI6MzgwLCJ2aWV3IjpudWxsfV19XSwiYWN0aXZlIjp7IndvcmtzcGFjZSI6ImNoYXJ0cyIsImZpbGVJZCI6bnVsbCwic3FsVGFiSWQiOm51bGwsInNoZWV0SWQiOiJzaGVldC1xdWFsaXR5MDAxIiwic2VsZWN0ZWRDYXJkcyI6e319fX1QSwECFAAUAAAAAABIjIZdgykSky4CAAABAAABDgAAAAAAAAAAAAAAgAEAAAAAd29ya3NwYWNlLmpzb25QSwUGAAAAAAEAAQA8AAAAWgIAAAAA"
+    }
+  ]
+}

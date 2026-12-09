@@ -5,6 +5,7 @@ import {
   type ColumnValue,
 } from "./column-values/backend";
 import { createColumnValuesMock } from "./column-values/mock";
+import { browserMockFileIdentity } from "./browserMockIdentity";
 import { createSqlWorkspaceTransport, type SqlWorkspaceBackend } from "./sql-workspace/backend";
 import {
   createSqlWorkspaceMock,
@@ -511,6 +512,7 @@ export interface FileSummary {
   columnCount: number;
   rowGroupCount: number;
   columns: ColumnSchema[];
+  columnLabels?: Record<string, string>;
   rowGroups: RowGroupSummary[];
   csvMetadata: CsvMetadata | null;
   formatDetails?: FormatDetailsSection[];
@@ -639,9 +641,15 @@ export interface BackendAdapter extends ColumnValuesBackend, CacheManagementBack
   listSupportedFormats(): Promise<FormatDescriptor[]>;
   getSettings(): Promise<AppSettings>;
   updateSettings(settings: AppSettings): Promise<AppSettings>;
-  selectDataFile(): Promise<FileSummary | null>;
-  selectDataFilePath(requestId: string): Promise<OpenDataResponse | LegacyOpenedDataFile | null>;
-  openDataFile(request: OpenDataRequest): Promise<OpenDataResponse | LegacyOpenedDataFile>;
+  selectDataFile(ownerId?: string): Promise<FileSummary | null>;
+  selectDataFilePath(
+    requestId: string,
+    ownerId?: string,
+  ): Promise<OpenDataResponse | LegacyOpenedDataFile | null>;
+  openDataFile(
+    request: OpenDataRequest,
+    ownerId?: string,
+  ): Promise<OpenDataResponse | LegacyOpenedDataFile>;
   cancelOpenRequest(requestId: string): Promise<void>;
   takePendingOpenRequests(): Promise<OpenDataRequest[]>;
   onOpenDataRequest(
@@ -2123,6 +2131,33 @@ function parseCsvMetadata(value: unknown): CsvMetadata | null {
   };
 }
 
+function parseSummaryColumnLabels(
+  value: unknown,
+  columns: readonly ColumnSchema[],
+): Record<string, string> | undefined | null {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  if (prototype !== null && prototype !== Object.prototype) return null;
+  const names = new Set(columns.map((column) => column.name));
+  const keys = Reflect.ownKeys(value);
+  if (keys.length > names.size) return null;
+  const labels = Object.create(null) as Record<string, string>;
+  for (const key of keys) {
+    if (typeof key !== "string" || !names.has(key)) return null;
+    const property = Object.getOwnPropertyDescriptor(value, key);
+    if (
+      !property ||
+      !property.enumerable ||
+      !("value" in property) ||
+      typeof property.value !== "string"
+    )
+      return null;
+    labels[key] = property.value;
+  }
+  return labels;
+}
+
 export function parseFileSummary(value: unknown): FileSummary {
   const summary = record(value);
   const formatDescriptor = parseFormatDescriptor(summary?.formatDescriptor);
@@ -2190,6 +2225,13 @@ export function parseFileSummary(value: unknown): FileSummary {
     throw new DataViewerError("InvalidResponse", "The backend returned an invalid file summary.");
   }
 
+  const columnLabels = parseSummaryColumnLabels(summary.columnLabels, columns as ColumnSchema[]);
+  if (columnLabels === null)
+    throw new DataViewerError(
+      "InvalidResponse",
+      "The backend returned invalid file summary column labels.",
+    );
+
   return {
     sessionId: summary.sessionId,
     fileName: summary.fileName,
@@ -2202,6 +2244,7 @@ export function parseFileSummary(value: unknown): FileSummary {
     columnCount,
     rowGroupCount: summary.rowGroupCount,
     columns: columns as ColumnSchema[],
+    ...(columnLabels === undefined ? {} : { columnLabels }),
     rowGroups: rowGroups as RowGroupSummary[],
     csvMetadata,
     formatDetails: formatDetails as FormatDetailsSection[],
@@ -2891,20 +2934,24 @@ export const tauriBackend: BackendAdapter = {
     const validated = parseAppSettings(settings);
     return validatedInvoke("update_settings", { settings: validated }, parseAppSettings);
   },
-  async selectDataFile() {
-    return validatedInvoke("select_data_file", undefined, (response) =>
+  async selectDataFile(ownerId) {
+    return validatedInvoke("select_data_file", ownerId ? { ownerId } : undefined, (response) =>
       response === null ? null : parseOpenFileResponse(response).summary,
     );
   },
-  async selectDataFilePath(requestId) {
+  async selectDataFilePath(requestId, ownerId) {
     const request: OpenDataRequest = { requestId, origin: "dialog", paths: [] };
-    return validatedInvoke("select_data_file_paths", { requestId }, (response) =>
-      response === null ? null : parseOpenDataResponse(response, request),
+    return validatedInvoke(
+      "select_data_file_paths",
+      { requestId, ...(ownerId ? { ownerId } : {}) },
+      (response) => (response === null ? null : parseOpenDataResponse(response, request)),
     );
   },
-  async openDataFile(request) {
-    return validatedInvoke("open_data_paths", { request }, (response) =>
-      parseOpenDataResponse(response, request),
+  async openDataFile(request, ownerId) {
+    return validatedInvoke(
+      "open_data_paths",
+      { request, ...(ownerId ? { ownerId } : {}) },
+      (response) => parseOpenDataResponse(response, request),
     );
   },
   async cancelOpenRequest(requestId) {
@@ -3840,8 +3887,12 @@ export function emitBrowserOpenDataRequest(request: OpenDataRequest): void {
   browserOpenRequestHandlers.forEach((handler) => handler(parsed));
 }
 
-function browserOpenedDataFile(path: string, itemIndex: number): OpenedDataFile {
-  if (browserScenario() === "sql22") return sqlMockOpened(path, itemIndex);
+function browserOpenedDataFile(
+  path: string,
+  itemIndex: number,
+  ownerId = "default",
+): OpenedDataFile {
+  if (browserScenario() === "sql22") return sqlMockOpened(path, itemIndex, ownerId);
   const extension = path.split(".").pop()?.toLocaleLowerCase();
   const descriptor = browserSupportedFormats.find((candidate) =>
     candidate.extensions.includes(extension ?? ""),
@@ -3853,19 +3904,29 @@ function browserOpenedDataFile(path: string, itemIndex: number): OpenedDataFile 
     );
   }
   const fileName = path.split(/[\\/]/).pop() ?? path;
-  const identity = `${itemIndex}-${fileName.replace(/[^a-z0-9]/gi, "-")}`;
+  const identity = browserMockFileIdentity(
+    ownerId,
+    path,
+    `${itemIndex}-${fileName.replace(/[^a-z0-9]/gi, "-")}`,
+  );
   const documentId = `browser-document-${identity}`;
   const sessionId =
     fileName === browserLargeSummary.fileName
       ? `browser-large-parquet-session-${identity}`
       : `browser-${extension}-session-${identity}`;
   if (descriptor.id === "csv") {
-    browserCsvStates.set(sessionId, {
+    const state: BrowserCsvState = (ownerId !== "default" && browserCsvStates.get(sessionId)) || {
       headerMode: "auto",
       generation: 1,
       profile: browserCsvProfile(),
-    });
-    const summary = { ...browserCsvSummary(), sessionId, fileName, path };
+    };
+    browserCsvStates.set(sessionId, state);
+    const summary = {
+      ...browserCsvSummary(state.headerMode, false, state.generation),
+      sessionId,
+      fileName,
+      path,
+    };
     return {
       itemIndex,
       path,
@@ -4104,9 +4165,11 @@ export const browserMockBackend: BackendAdapter = {
     if (scenario === "large") return browserLargeSummary;
     return browserFixtureSummary;
   },
-  async selectDataFilePath(requestId) {
+  async selectDataFilePath(requestId, ownerId) {
     if (browserScenario() === "sql22") {
-      const opened = SQL_MOCK_PATHS.map((path, index) => browserOpenedDataFile(path, index));
+      const opened = SQL_MOCK_PATHS.map((path, index) =>
+        browserOpenedDataFile(path, index, ownerId),
+      );
       return {
         requestId,
         origin: "dialog",
@@ -4118,7 +4181,7 @@ export const browserMockBackend: BackendAdapter = {
     const summary = await browserMockBackend.selectDataFile();
     if (summary === null) return null;
     const path = summary.path;
-    const opened = browserOpenedDataFile(path, 0);
+    const opened = browserOpenedDataFile(path, 0, ownerId);
     return {
       requestId,
       origin: "dialog",
@@ -4127,7 +4190,7 @@ export const browserMockBackend: BackendAdapter = {
       activeDocumentId: opened.documentId,
     };
   },
-  async openDataFile(request) {
+  async openDataFile(request, ownerId) {
     await wait(request.paths[0]?.includes("slow") ? 260 : 80);
     if (browserCancelledOpenRequests.delete(request.requestId)) {
       return {
@@ -4149,7 +4212,7 @@ export const browserMockBackend: BackendAdapter = {
     const failures: OpenDataFailure[] = [];
     request.paths.forEach((path, itemIndex) => {
       try {
-        opened.push(browserOpenedDataFile(path, itemIndex));
+        opened.push(browserOpenedDataFile(path, itemIndex, ownerId));
       } catch (error) {
         const normalized = normalizeBackendError(error);
         failures.push({

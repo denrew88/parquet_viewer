@@ -19,6 +19,8 @@ use std::{
 
 mod boundary;
 mod export;
+mod notebook;
+pub(crate) use notebook::{NotebookExecutionSource, SqlNotebookLease, StagedNotebookSql};
 mod result_view;
 pub(super) use result_view::{sql_view_temp_cap, VIEW_DOCUMENT};
 mod security;
@@ -41,6 +43,7 @@ pub(crate) struct SqlRegistry {
 }
 struct SqlTask {
     request: StartSqlRequest,
+    execution_sources: Vec<NotebookExecutionSource>,
     sql_temp_limit_bytes: u64,
     status: Mutex<SqlStatus>,
     cancel: AtomicBool,
@@ -50,6 +53,8 @@ struct SqlTask {
 struct SqlResult {
     run_id: String,
     source_fingerprints: Vec<SourceFingerprint>,
+    notebook_source_hints: Vec<PathBuf>,
+    execution_sources: Vec<NotebookExecutionSource>,
     columns: Vec<SqlResultColumn>,
     chunks: Vec<ResultChunk>,
     rows: u64,
@@ -325,11 +330,21 @@ impl QueryService {
         }
         Ok(descriptors)
     }
+    #[cfg(test)]
     pub fn start_sql(
+        self: &Arc<Self>,
+        request: StartSqlRequest,
+        sources: Vec<QuerySourceSpec>,
+        sql_temp_limit_bytes: u64,
+    ) -> Result<SqlStatus, DataError> {
+        self.start_sql_with_notebook_sources(request, sources, sql_temp_limit_bytes, Vec::new())
+    }
+    pub(crate) fn start_sql_with_notebook_sources(
         self: &Arc<Self>,
         mut request: StartSqlRequest,
         sources: Vec<QuerySourceSpec>,
         sql_temp_limit_bytes: u64,
+        execution_sources: Vec<NotebookExecutionSource>,
     ) -> Result<SqlStatus, DataError> {
         request.validate()?;
         validate_sql_temp_limit(sql_temp_limit_bytes)?;
@@ -341,6 +356,36 @@ impl QueryService {
         });
         if sources.len() != request.tables.len() {
             return Err(invalid("SQL bindings do not match the registered sources."));
+        }
+        if !execution_sources.is_empty() {
+            if execution_sources.len() != request.tables.len()
+                || execution_sources
+                    .iter()
+                    .zip(&request.tables)
+                    .zip(&sources)
+                    .any(|((actual, binding), source)| {
+                        actual.document_id != binding.document_id
+                            || actual.session_id != binding.session_id
+                            || !fs::canonicalize(&actual.summary.path).is_ok_and(|p| {
+                                p == source.path
+                                    || fs::canonicalize(&source.path).is_ok_and(|q| p == q)
+                            })
+                            || actual.summary.columns != source.columns
+                            || (actual.summary.format == DataFormat::Csv
+                                && actual.profile.is_none())
+                    })
+            {
+                return Err(invalid(
+                    "SQL execution provenance does not match its captured source configuration.",
+                ));
+            }
+            if serde_json::to_vec(&execution_sources)
+                .map_err(|e| invalid(e.to_string()))?
+                .len()
+                > MAX_MANIFEST_BYTES as usize
+            {
+                return Err(invalid("SQL execution source metadata exceeds 16 MiB."));
+            }
         }
         let schema_bytes = sources
             .iter()
@@ -414,6 +459,7 @@ impl QueryService {
         };
         let task = Arc::new(SqlTask {
             request: request.clone(),
+            execution_sources,
             sql_temp_limit_bytes,
             status: Mutex::new(status.clone()),
             cancel: AtomicBool::new(false),
@@ -493,6 +539,9 @@ impl QueryService {
         let mut tables = Vec::new();
         let mut guards = Vec::new();
         let mut fingerprints = Vec::new();
+        for source in &task.execution_sources {
+            source.validate_current()?;
+        }
         for (binding, source) in task.request.tables.iter().zip(sources) {
             if task.cancel.load(Ordering::Acquire) {
                 return Err(DataError::task_cancelled());
@@ -628,6 +677,9 @@ impl QueryService {
                 ));
             }
         }
+        for source in &task.execution_sources {
+            source.validate_current()?;
+        }
         let _publication = self
             .sql_workspace
             .tasks
@@ -650,6 +702,8 @@ impl QueryService {
             let result = Arc::new(SqlResult {
                 run_id: task.request.run_id.clone(),
                 source_fingerprints: fingerprints.into_iter().map(|(_, source)| source).collect(),
+                notebook_source_hints: Vec::new(),
+                execution_sources: task.execution_sources.clone(),
                 columns: output.columns.clone(),
                 chunks: output.chunks,
                 rows: output.rows,
@@ -1045,6 +1099,19 @@ impl SqlResult {
         if !self.alive.load(Ordering::Acquire) {
             return Err(DataError::task_cancelled());
         }
+        let page = self.read_notebook(offset, limit, columns, full)?;
+        if !self.alive.load(Ordering::Acquire) {
+            return Err(DataError::task_cancelled());
+        }
+        Ok(page)
+    }
+    fn read_notebook(
+        &self,
+        offset: u64,
+        limit: usize,
+        columns: &[String],
+        full: bool,
+    ) -> Result<DataPage, DataError> {
         if limit == 0 || limit > 4096 || columns.is_empty() || columns.len() > 4096 {
             return Err(invalid("Invalid SQL result read bounds."));
         }
@@ -1124,9 +1191,6 @@ impl SqlResult {
                     rows.push(row);
                 }
             }
-        }
-        if !self.alive.load(Ordering::Acquire) {
-            return Err(DataError::task_cancelled());
         }
         Ok(DataPage {
             offset,

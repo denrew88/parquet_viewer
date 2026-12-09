@@ -1,4 +1,12 @@
-# Phase 25 정식 실행 파일
+# Phase 25 — 완료 (2026-12-06)
+
+[구현 범위](00-scope.md) · [검증 계획](10-test-plan.md) ·
+[전체 통합 결과](50-integration.md) · [최종 독립 검토: PASS](90-review.md)
+
+마지막 실제 OS 입력 검증에서 세 작업 공간의 드롭, 중복 방지·Esc 취소, SQL 초안·시트 이름
+보존과 네이티브 파일 대화상자 열기를 확인했다. 완료 처리에서 코드·EXE 변경이나 재빌드는 하지 않았다.
+
+## 정식 실행 파일
 
 2026-11-16 사용자 승인으로 Settings 개편과 두 관리 폴더 열기를 검증한 v0.25.0 EXE를
 `src-tauri/target/release/data-viewer.exe`에 복사했다. 실행 파일은62,542,848바이트다.
@@ -18,4 +26,4 @@ EXE 자체는 이 artifacts 폴더에 중복 보관하지 않는다.
 [실제 탐색기 검증 기록](promotion-history/2026-11-16-settings-folders.json) ·
 [이전 승격 기록](promotion-history/2026-11-16-sql-scale-ctrl-a.json)
 
-전체 Phase는 진행 중이며 기존 실제 OS 파일 드롭 검증은 별도다. 설치 파일 생성·외부 게시는 이번 승격에 포함하지 않는다.
+기존 실제 OS 파일 드롭 검증은 최종 확인으로 해소했다. 설치 파일 생성·외부 게시는 이번 완료 처리에 포함하지 않는다.

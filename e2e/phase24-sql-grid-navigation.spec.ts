@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import type {
   CancelDataBoundaryNavigationRequest,
   DataValue,
@@ -200,6 +200,12 @@ async function capture(page: Page, info: TestInfo, name: string, row: number, co
   await page.screenshot({ path: screenshot });
   await writeFile(info.outputPath(`${name}-geometry.json`), JSON.stringify(geometry, null, 2));
   await info.attach(name, { path: screenshot, contentType: "image/png" });
+  if (["sql-results-boundary-selection", "sql-results-boundary-last-row"].includes(name)) {
+    const folder = `.tmp/phase-26/multi-notebook/ui/layout-regression/${info.project.name}`;
+    await mkdir(folder, { recursive: true });
+    await page.screenshot({ path: `${folder}/${name}.png` });
+    await writeFile(`${folder}/${name}-geometry.json`, JSON.stringify(geometry, null, 2));
+  }
 }
 
 test("Phase 25 SQL navigation Ctrl+A selects Results from header and toolbar focus", async ({

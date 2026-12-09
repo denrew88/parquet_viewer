@@ -60,9 +60,72 @@ pub fn startup_request(request_id: String) -> Option<OpenPathsRequest> {
     })
 }
 
+/// Notebook operands are routed to the transactional notebook opener rather
+/// than passed to the tabular format registry.
+pub(crate) fn take_notebook_paths(
+    paths: &mut Vec<PathBuf>,
+) -> Result<Vec<PathBuf>, crate::domain::DataError> {
+    let count = paths
+        .iter()
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("dvnb"))
+        })
+        .count();
+    if count > 1 || (count == 1 && paths.len() != 1) {
+        paths.clear();
+        return Err(crate::domain::DataError::invalid_request(
+            "Open one notebook per window, then add data files with Open file.",
+        ));
+    }
+    let mut notebooks = Vec::new();
+    paths.retain(|path| {
+        if path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("dvnb"))
+        {
+            let mut normalized = PathBuf::new();
+            for component in path.components() {
+                match component {
+                    std::path::Component::CurDir => {}
+                    std::path::Component::ParentDir => {
+                        normalized.pop();
+                    }
+                    _ => normalized.push(component.as_os_str()),
+                }
+            }
+            notebooks.push(normalized);
+            false
+        } else {
+            true
+        }
+    });
+    Ok(notebooks)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notebook_operands_keep_unicode_and_reject_ambiguous_workspace_replacement() {
+        let mut paths = vec![PathBuf::from("C:/한글 폴더/매출분석.DVNB")];
+        assert_eq!(
+            take_notebook_paths(&mut paths).unwrap(),
+            vec![PathBuf::from("C:/한글 폴더/매출분석.DVNB")]
+        );
+        assert!(paths.is_empty());
+        for mut paths in [
+            vec![PathBuf::from("C:/a.dvnb"), PathBuf::from("C:/a.csv")],
+            vec![PathBuf::from("C:/a.dvnb"), PathBuf::from("C:/b.dvnb")],
+        ] {
+            assert!(take_notebook_paths(&mut paths).is_err());
+            assert!(paths.is_empty());
+        }
+        let mut data = vec![PathBuf::from("C:/a.csv"), PathBuf::from("C:/b.parquet")];
+        assert!(take_notebook_paths(&mut data).unwrap().is_empty());
+        assert_eq!(data.len(), 2);
+    }
 
     #[test]
     fn argv_paths_preserve_spaces_unicode_and_resolve_relative_to_cwd() {

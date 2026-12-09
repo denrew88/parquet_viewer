@@ -1174,7 +1174,7 @@ dependencies = [
 
 [[package]]
 name = "data-viewer"
-version = "0.24.0"
+version = "0.26.0"
 dependencies = [
  "arrow-array",
  "arrow-schema",
@@ -1190,12 +1190,14 @@ dependencies = [
  "polars",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-clipboard-manager",
  "tauri-plugin-dialog",
  "tempfile",
  "thiserror 2.0.18",
+ "zip",
 ]
 
 [[package]]

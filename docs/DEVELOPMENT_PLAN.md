@@ -1,6 +1,187 @@
 # 개발 계획
 
-## Phase 25 — Data·SQL·Charts 작업 공간 개편 · 진행 중
+## Phase 26 — Data Viewer Notebook · 진행 중
+
+완료된 Phase 25를 기반으로 `.dvnb` 분석 작업 저장·복원, 원본 동봉·재연결,
+독립 HTML과 Jupyter `.ipynb` ZIP 내보내기를 하나의 Phase로 구현한다.
+형식 이름은 **Data Viewer Notebook**이며 Jupyter 파일과 구분한다.
+
+공통 영구 ID·출처 모델 → 저장·복원 → 원본 동봉·재연결 → HTML → Jupyter →
+통합 검증 순서로 진행한다. 실행 결과의 SQL·소스 구성과 현재 편집기 초안을 분리한다.
+선택 블록·고정 결과는 타입 보존 Parquet를 필수 저장하며 일반 마지막 결과는 옵션이다.
+복원은 SQL을 자동 실행하지 않는다. 정확한 범위와 사전 43개 검증 항목은
+[정식 Phase 기록](../artifacts/phase-26/README.md)의 [범위](../artifacts/phase-26/00-scope.md)와
+[테스트 계획](../artifacts/phase-26/10-test-plan.md)에 둔다.
+
+공통 모델과 저장·복원·재연결·두 공유 형식의 구현을 마쳤다. 전체 회귀와 관련 재검증,
+실제 Tauri 저장·열기·재시작·수명·취소, 오프라인 HTML, 독립 Jupyter 환경의 전체 실행과
+SQL·차트 변경 후 재실행을 확인했다. 100만·1,000만 행과 1GiB 원본을 측정했고,
+발견한 CSV 복원 재탐색을 수정한 뒤 1GiB 저장·열기·취소를 다시 확인했다.
+정확한 개수·크기 상한과 초과값, ZIP64의 희소 파일 경계, 실제 생성한 Python 문자열
+공격 사례의 보완 검증도 통과했다. 일반 앱 ID 후보에서도 CSV·Parquet의 외부 참조 저장,
+프로세스 재시작 후 복원, 동봉본에서 외부 참조로 재저장을 확인했다. 설치된 `.dvnb` OS
+연결·실제 추가 Windows 배율과 다중 Notebook의 실제 OS 드롭에 대한 남은 사람 확인이 있다.
+필수 관문을 모두 충족하기 전에는 완료로 바꾸지 않는다.
+2026-12-09 사용자 지시로 기존 설계·검증 요약을 `artifacts/phase-26`에 정식 편입했다.
+이어서 사용자 승인으로 검증된0.26.0 EXE를 `src-tauri/target/release/data-viewer.exe`로
+승격했다. [승격 기록](../artifacts/phase-26/release-promotion.json)에 동일성 해시와 이전 파일
+백업 경로를 남겼다. 미실행 관문은 그대로 유지하며 외부 릴리스를 게시하지 않았다.
+
+2026-12-07 후속 요청으로 Jupyter 내보내기의 핵심 분석을 별도 계산 모듈에서 노트북
+셀로 옮겼다. 성공 SQL, 필터·변환, 집계·통계와 Plotly 생성 코드를 직접 수정·실행하며
+타입 보존 읽기만 보조 모듈에 둔다. 사용자는 앱과 완전히 같은 통계·표본보다 분석 과정을
+이해하고 바꾸는 것을 우선했다. 고정 결과·선택 블록과 최신 결과 추종은 구분한다.
+실제 Windows 후보에서 6종 차트와 사용자 SUM·violin 분석을 두 모드로 내보낸 ZIP4개,
+각 전체 실행과 SQL·차트 수정 실행, 계산 경계21건과 타입·공격 문자열을 검증했다.
+관련 Rust70건, 중단 전 결과와 미완료 항목 재개를 합친 전체580건(기존19건 제외),
+Clippy와 Python IO9건을 확인했다. 자세한 결과는
+[가독성 개선 검증 초안](../artifacts/phase-26/readable-notebook/50-integration.md)과
+[독립 검토](../artifacts/phase-26/readable-notebook/90-review.md)에 둔다.
+후보는 `src-tauri/target/release/candidates/phase-26-notebook-readable/data-viewer.exe`이며
+정식 EXE와 이전 SUM 수정 후보는 보존한다. 위 설치·배율 관문과 Phase 전체 상태는 유지한다.
+
+2026-12-08 후속 요청은 `.ipynb`를 독립적으로 읽는 사람을 위한 추가 정리다. `.dvnb`의
+영구 ID는 유지하되 내보내기 단계에서 연결을 해소하고, 노트북의 앱 ID·복원 그래프·
+저장 확대 호환성 코드를 제거한다. 실제 이름과 성공 SQL, 선택된 처리·통계와 직접
+Plotly 코드를 순서대로 생성한다. `.dvnb`·앱 UI의 재설계와 정식 승격은 포함하지 않는다.
+검증 범위는 [후속 범위](../artifacts/phase-26/human-notebook/00-scope.md)와
+[추적 계획](../artifacts/phase-26/human-notebook/10-test-plan.md)에 따라 통합 검증을 마쳤다.
+실제 Windows 내보내기 4개와 각 기본·관측·편집 노트북의 새 커널 실행을 확인했다.
+SQL 열 추가·역순 출력 후 실제 스키마와 Arrow 타입·NULL·값·명시된 행 순서를 비교했고,
+고정 결과·선택 블록 불변, 타입 경계, 계산23건·문자열8건·공격 문자열 실행을 확인했다.
+사용자 SUM·violin 예제는 코드317행에서107행으로 줄었다. 전체 Rust586건 중567건 통과,
+기존19건 제외이며 Clippy와 Python IO11건도 통과했다. 결과와 Python 실행 비용은
+[추가 정리 검증 초안](../artifacts/phase-26/human-notebook/50-integration.md)에 기록한다.
+새 후보는 `src-tauri/target/release/candidates/phase-26-notebook-human/data-viewer.exe`다.
+기존 정식 산출물과 전체 Phase의 설치·배율 관문은 유지한다.
+
+### 2026-12-08 — 여러 Notebook과 여러 시트 내보내기
+
+사용자 선택에 따라 한 창의 Notebook 탭마다 Data·SQL·Charts와 미저장 상태를 독립 보존한다.
+New/Open은 작업을 추가하고, 이미 열린 저장 경로는 기존 탭으로 이동한다. Ctrl+S는 현재
+Notebook에 적용하며 기존 Ctrl+W의 Data 파일 닫기는 유지한다. Notebook 닫기는
+Ctrl+Shift+W와 탭의 닫기 버튼을 사용한다. 창 닫기는 모든 작업의 저장 결정을 먼저 모으고
+취소 시 어느 탭도 폐기하지 않는다. 저장 경로 충돌과 늦게 도착한 응답도 작업별로 처리한다.
+
+HTML·Jupyter 내보내기에서 여러 시트를 선택하며 시트·카드의 원래 순서를 유지한다.
+Jupyter는 공통 입력·성공 SQL 다음에 실제 시트 이름과 카드 제목·입력 설명을 표시한다.
+선택하지 않은 시트만의 의존성은 포함하지 않는다. 같은 SQL 문자열이라도 서로 다른
+과거 결과와 소스 구성은 합치지 않는다. 기존 12시트·288카드 내보내기 상한을 유지한다.
+
+Notebook 최대64개는 방어적 개수 상한이며 대용량 작업64개의 성능 보장이 아니다.
+문서·결과·선택 블록·임시 공간 한도는 프로세스 전체에서 공유한다. 탭 목록 자체의 앱
+재시작 자동 복원은 포함하지 않으며 각 작업은 `.dvnb`로 저장한다. 포맷 버전은 바꾸지 않는다.
+정확한 계약과 검증은 [범위](../artifacts/phase-26/multi-notebook/00-scope.md),
+[계획](../artifacts/phase-26/multi-notebook/10-test-plan.md),
+[실행 기록](../artifacts/phase-26/multi-notebook/50-integration.md)에 둔다.
+구현과 자동 검증을 마쳤다. Rust577건(기존19건 제외), 최종 프런트엔드1120건,
+전체 브라우저401건(기존4건 제외)과 수정 영향 범위51건을 확인했다. 실제 Tauri에서
+두 작업의 동일 영구 ID 복원·서로 다른 CSV 설정·저장 충돌·창 닫기 취소·한 작업 닫기 후
+다른 작업 조회·전체 닫기 후 자원 해제를 확인했다. 100만 행 Parquet를 각각 연 상태의
+20회 전환은 약2.01초이며 활성 조회12개와 SQL 조회 임시 공간1,128,826바이트는 그대로였다.
+메모리는 전환 전후 값으로만 기록하며 최대 사용량이나64개 대형 작업 성능으로 해석하지 않는다.
+두 Jupyter 모드의 전체 셀·SQL 및 차트 수정 실행과 HTML 차트6종의 실제 오프라인 검증도
+통과했다. 실제 OS 드롭은 후보 창을 준비해 사람의 확인을 요청한 상태이며, 그 항목을
+검증하기 전에는 이 후속 범위도 최종 완료 처리하지 않는다.
+별도 후보는 `src-tauri/target/release/candidates/phase-26-notebook-multi/data-viewer.exe`다.
+정식 EXE와 이전 후보, Phase 전체의 설치·배율·승격 관문은 유지한다.
+
+### 2026-12-09 — Notebook 상단 메뉴와 탭 표시 조정
+
+Notebook 탭을 파일 탭과 같은12px 글꼴로 맞추고 선택·미저장·닫기 표시를 정리했다.
+Notebook 메뉴는 탭 줄 왼쪽으로 옮기며 현재 작업의 메뉴 하나만 표시한다. 중복된 아래
+작업 이름은 접근성 상태로 유지하고 시각적으로 숨겨 Data·SQL·Charts 버튼이 수정 상태
+변경에 따라 움직이지 않게 한다. 검증용 공격 문자열을 표시한 원본 fixture는 보존하고,
+일반 제목의 별도 예제 복사본을 준비했다. 실제 사용자 제목을 자동 변환하는 기능은 아니다.
+
+범위·소유권과 NUI01–09 사전 계획은
+[UI 후속 기록](../artifacts/phase-26/multi-notebook/ui-followup/50-integration.md)에 연결한다.
+전체 프런트엔드1122건, 관련 브라우저15건과 세 화면 크기의 실제 이미지 검토가 통과했다.
+전체 브라우저413건(기존4건 제외)과 최종 버튼 외형의 영향 범위15건도 통과했다.
+메뉴와 `+`를 문서 탭과 구분하는 여백·테두리·둥근 모서리 버튼으로 추가 조정했다.
+이 외형의 최종 후보 빌드와 실제 native 검증도 통과했으며, 후보 경로는
+`src-tauri/target/release/candidates/phase-26-notebook-ui/data-viewer.exe`다.
+기존 후보·정식 EXE·원래 수동 드롭 확인 창과 전체 Phase의 남은 관문은 보존한다.
+
+### 2026-12-09 — Notebook 전역 탐색을 왼쪽으로 분리
+
+사용자 요청에 따라 위쪽 Notebook 줄을 전역 왼쪽 사이드바로 대체한다. New/Open은 위에,
+작업 목록은 세로로 두고 각 행의 `⋯`에서 저장·원본·공유·닫기를 선택한다. 오른쪽은 선택한
+작업의 Data·SQL·Charts이며 기존 런타임과 독립 상태를 재사용한다. 기본220px, 조절160–320px,
+접힘40px이며 좁은 창에서는 펼친 목록이 분석 화면을 덮는다. 폭·접힘은 창 UI 상태로만 유지한다.
+
+구현 전 SB01–12 계획과 소유권을 고정했다. 범위와 회귀 수정·실행 결과는
+[사이드바 통합 기록](../artifacts/phase-26/multi-notebook/sidebar/50-integration.md),
+[독립 검토](../artifacts/phase-26/multi-notebook/sidebar/90-review.md)에 둔다.
+이번 UI 범위의 구현·검증을 마쳤다. 관련 단위197건을 기본 실행과 실패 범위 재검증으로
+확인했고, 정적 검사도 통과했다. 전체 브라우저 실행에서 발견한 포커스 복귀·최소 화면
+원본 탭 넘침을 수정했으며, 핵심18건과 나머지 영향 범위67건을 재검증했다. 적용 대상
+423건의 회귀와 세 화면 크기의 실제 이미지 검토를 완료했다. 기존 제외4건과 최소 창에서만
+적용하는 목록 스크롤의 나머지2건은 구분해 기록한다.
+최종 Windows 후보에서 실제 열기·Save as·Ctrl+S 옵션 취소·HTML 취소·닫기 취소와 행 포커스,
+너비 조절·접기·작업 상태 보존을 확인했다. 후보 경로는
+`src-tauri/target/release/candidates/phase-26-notebook-sidebar-final/data-viewer.exe`다.
+정식 EXE와 이전 후보·사용 중인 예제 창은 보존하며 별도 후보 경로를 사용한다.
+전체 Phase의 OS 드롭·설치 연결·추가 배율·정식 승격 관문은 이 UI 변경과 구분한다.
+
+### 2026-12-09 — Notebook 행 메뉴·바로 닫기와 차트 빈 공간 선택
+
+Notebook 행 우클릭과 ContextMenu·Shift+F10에서 기존 작업 메뉴를 열며, 펼친 행에는 바로
+닫는 버튼을 둔다. 접힌 레일에서도 메뉴를 사용할 수 있고, 취소는 실제 눌렀던 행·버튼으로
+초점을 돌린다. 차트는 실제 그래프와 컨트롤을 제외한 머리글·원본 설명·하단·빈 대기 영역·
+확대 안내 여백에서 선택한다. 제목·설정·확대·내보내기·크기 조절의 고유 동작은 유지한다.
+
+전체 프런트엔드1142건, 전체 브라우저438건(제외6건)을 확인했다. 실제 Windows 검증에서
+이전 작업의 그리드 스크롤 복원이 현재 메뉴를 닫는 결함을 찾아 기준 위치에 영향을 주는
+스크롤만 처리하도록 수정했다. 추가 단위 테스트와 세 화면 크기 회귀3건, 영향 범위79건을
+통과했다. 최종 후보에서 같은 이전 작업 스크롤이 실제 재발해도 메뉴가 유지되는 것과,
+원본 열기·저장·닫기 취소·차트 빈 공간 선택 및 선택한 임시 카드만 삭제하는 동작을 확인했다.
+정확한 실행·독립 판정은 [후속 통합 기록](../artifacts/phase-26/multi-notebook/sidebar-actions/50-integration.md)과
+[독립 검토](../artifacts/phase-26/multi-notebook/sidebar-actions/90-review.md)에 둔다.
+후보는 `src-tauri/target/release/candidates/phase-26-workspace-actions-fixed/data-viewer.exe`이며
+기존 정식 EXE·이전 후보·사용 중인 창은 보존한다. 전체 Phase와 정식 승격 관문은 유지한다.
+
+### 2026-12-09 — 사용자 안내·빈 시작 화면과 정식 기록 편입
+
+저장·복원·원본 재연결·열 대응 검토·HTML·Jupyter 안내를 영어로 다듬었다. 저장할
+데이터와 외부 원본의 필요성, SQL 초안과 결과를 만든 SQL, 표본·집계와 원본 전체,
+확대 초기 보기와 실제 공유 범위의 차이를 설명한다. Jupyter에는 적용되지 않는 HTML
+초기 보기 선택을 숨기고 Plotly 계산·표시 차이와 환경 준비를 안내한다.
+
+시작과 마지막 Notebook 닫기는 작업이 없는 시작 화면으로 돌아간다. 명시적 New/Open,
+데이터 열기·드롭에서 작업을 만들고 선택 취소는 빈 탭을 남기지 않는다. `Untitled N`은
+현재 열린 표시 이름에서 가장 작은 빈 번호를 사용하며 런타임·원본 소유권은 새로 만든다.
+긴 설명으로 작은 창의 Save 버튼이 처음 화면 밖으로 밀리는 회귀를 찾아, Notebook 모달을
+고정 제목·스크롤 본문·항상 보이는 하단 버튼으로 고쳤다. 기존 초기 hit-test 기준은 유지한다.
+
+전체·실패 항목·영향 범위 재검증과 실제 Windows/오프라인 검증은
+[후속 통합 기록](../artifacts/phase-26/multi-notebook/friendly-ui/50-integration.md)과
+[독립 검토](../artifacts/phase-26/multi-notebook/friendly-ui/90-review.md)에 연결한다.
+사용자 지시에 따라 이 Phase의 설계·계획·검증 요약을 `artifacts/phase-26`에 정식 편입했다.
+테스트 이미지와 중간 JSON, 대형 입력은 커밋 대상으로 추가하지 않는다. 실행 파일의 정식
+교체 및 Phase 전체 완료와는 구분하며 기존 정식 EXE·사용 중인 후보 창은 보존한다.
+
+후속 범위 FU01–12는 독립 검토 PASS다. 전체와 실패·영향 범위 재검증을 합쳐 프런트엔드
+1,152건, 적용 대상 브라우저456건을 통과했다(기존 브라우저 제외6건 유지). 수정된 새 EXE의
+실제 Windows 파일 선택·저장·완전 재시작 복원·두 공유 형식, 오프라인 HTML과 초기 버튼
+hit-test를 확인했다. 검증 후보를 사용자 승인으로 재빌드 없이 정식 경로
+`src-tauri/target/release/data-viewer.exe`에 승격했다. 버전0.26.0과 검증된 해시가 일치한다.
+이전 정식 EXE는 rollback 폴더에 보관하며 전체 Phase의 별도 수동 관문은 유지한다.
+
+## Phase 25 — Data·SQL·Charts 작업 공간 개편 · 완료 (2026-12-06)
+
+### 2026-12-06 — 최종 완료 검증
+
+현재 정식 EXE에서 사용자가 Data·SQL·Charts 각각의 실제 파일 드롭, 같은 파일 중복 방지,
+Esc 취소와 Open file의 네이티브 파일 선택 창 열기를 확인했다. 준비한 SQL 초안과
+`OS Drop Sheet` 이름도 유지됐다. Agent는 native 접근성 트리에서 서로 다른 6개 문서의
+행 수와 실제 값을 확인했고 입력 파일 해시가 변하지 않은 것을 확인했다.
+
+기존 자동 회귀와 실제 WebView2 검증에 이 확인을 합쳐 독립 검토를 PASS로 마무리했다.
+별도의 native drag-out leave는 추가 관찰로서 미실행이며 기존 browser/component leave 검증과
+구분한다. 이번 완료 처리에서는 제품 코드·정식 EXE를 변경하거나 재빌드하지 않았다.
+[전체 통합 결과](../artifacts/phase-25/50-integration.md)와
+[최종 독립 검토](../artifacts/phase-25/90-review.md)에 검증 범위와 한계를 기록한다.
 
 ### Settings 개편과 관리 폴더 열기 — 정식 EXE 반영
 
@@ -21,13 +202,14 @@ Rust491건과 최종 Settings 단위 테스트50건을 통과했다. 동일 후�
 후속 수정으로 SQL 임시 저장 공간 설명과 Reset 버튼 사이에12px 여백을 추가했다. 정적 검사와
 세 화면 크기의 Settings 검사를 통과한 재빌드 후보를 사용자 승인으로 그대로 승격했다.
 이 CSS 수정본의 native 검사는 재실행하지 않았으며, 이전 EXE의 탐색기 검증은 이전 해시의
-증거로 보존한다. 이전 승격 기록은 보존했다. 전체 Phase의 OS 파일 드롭 gate는 별도다.
+증거로 보존한다. 이전 승격 기록은 보존했다. 당시 남았던 OS 파일 드롭 gate는 상단의
+2026-12-06 최종 확인으로 해소했다.
 
 ### 2026-11-16 — 이전 SQL 결과 탐색·선택 EXE 반영
 
 사용자 승인으로 검증한 v0.25.0 후보를 `src-tauri/target/release/data-viewer.exe`에 그대로 복사했다.
 재빌드 없이 SHA-256 일치를 확인했으며, 실행 파일은 62,455,808바이트다.
-[승격 기록](../artifacts/phase-25/release-promotion.json)에 해시·이전 실행 파일 해시·검증 결과를 보관한다.
+[당시 승격 기록](../artifacts/phase-25/promotion-history/2026-11-16-sql-scale-ctrl-a.json)에 해시·이전 실행 파일 해시·검증 결과를 보관한다.
 이번 반영은 로컬 정식 EXE 교체이며 설치 파일 생성이나 외부 릴리스 게시는 포함하지 않는다.
 
 ### SQL 결과 Ctrl+A — 정식 EXE 반영
@@ -56,9 +238,9 @@ Rust491건과 최종 Settings 단위 테스트50건을 통과했다. 동일 후�
 검증도 통과했다. 1,000,257행 원본·SQL 결과, 67,017,219바이트 이상의 선택 범위, 6종 차트와
 재실행·탭/원본 닫기·복제 후 결과 유지를 확인했다. 후속 Ctrl+A 수정본에서 이 fixture의 선택
 캡처는 UI 동작을 포함해 372ms였다. 셀 배열을 만들지 않는 증거는 별도 Rust 읽기 감사와 함께 기록했다.
-정식 EXE는 `src-tauri/target/release/data-viewer.exe`이며 SHA-256은
+당시 SQL 후속 정식 EXE는 `src-tauri/target/release/data-viewer.exe`이며 SHA-256은
 `F303CC4808A98724088529B7A546C4EF249117481E5AD7CBFB826FC6D0CE5D59`다.
-전체 Phase의 기존 OS 파일 드롭 검증은 별도다.
+현재 정식 EXE의 해시와 해소된 OS 파일 드롭 검증은 상단 완료 기록을 따른다.
 
 상단 공통 탐색과 **Files** 목록을 사용해 파일, SQL 탭, 차트 시트 사이를 오간다.
 Data의 **Open in New SQL Tab**, **Create Chart from Selection**, **Related Work**를
@@ -78,7 +260,7 @@ Data와 SQL 결과 그리드의 열 헤더에 Shift 연속 선택과 Ctrl 개별
 별도 후보 EXE는 Windows Application Control에 차단됐다. 이후
 `src-tauri/target/release/data-viewer.exe`에 v0.25.0을 직접 빌드하고 해당 경로에서
 실제 WebView2의 작업 공간 전환, SQL 결과·파일 미리보기, 다중 열 차트 생성과 실행 상태를
-검증했다. 탐색기 파일 드롭의 실제 OS 입력 검증은 대기 상태다.
+검증했다. 당시 대기했던 탐색기 파일 드롭의 실제 OS 입력 검증은 2026-12-06 완료 기록으로 해소했다.
 
 ### 희소 데이터 표현과 SQL 탭 인라인 이름 편집
 

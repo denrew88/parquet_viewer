@@ -22,14 +22,14 @@ async function snapshot(directory) {
     }
   }
 }
-for (let phase = 0; phase <= 23; phase++) await snapshot(path.join(root, `artifacts/phase-${phase}/ui`));
+for (let phase = 0; phase <= 26; phase++) await snapshot(path.join(root, `artifacts/phase-${phase}/ui`));
 let exitCode = 1;
 try {
   exitCode = await new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ['node_modules/@playwright/test/cli.js', 'test',
       '--config', 'artifacts/phase-20/storage-decimal/playwright.config.ts',
       '--workers', '1',
-      ...(process.argv[2] ? ['--grep', process.argv[2]] : [])], {
+      ...(process.argv[2] === '--last-failed' ? ['--last-failed'] : process.argv[2] ? ['--grep', process.argv[2]] : [])], {
       cwd: root, windowsHide: true, stdio: 'inherit',
       env: {...process.env, PLAYWRIGHT_BROWSERS_PATH: path.join(root, '.tmp/playwright-browsers')},
     });

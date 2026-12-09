@@ -1,10 +1,11 @@
 use serde::Serialize;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 mod commands;
 mod copy;
 mod data;
 mod domain;
+mod notebook;
 mod platform;
 mod query;
 mod storage;
@@ -52,8 +53,38 @@ pub fn run() {
             }
             Ok(())
         })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let state = window.state::<commands::AppState>();
+                if state.notebooks.is_dirty()
+                    && !state
+                        .notebooks
+                        .allow_close
+                        .swap(false, std::sync::atomic::Ordering::AcqRel)
+                {
+                    api.prevent_close();
+                    let _ = window.emit("notebook-close-requested", ());
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             health_check,
+            commands::notebook::notebook_choose_path,
+            commands::notebook::notebook_begin_capture,
+            commands::notebook::notebook_write,
+            commands::notebook::notebook_release_capture,
+            commands::notebook::notebook_open,
+            commands::notebook::notebook_commit_open,
+            commands::notebook::notebook_release_stage,
+            commands::notebook::notebook_relink,
+            commands::notebook::notebook_cancel,
+            commands::notebook::notebook_progress,
+            commands::notebook::notebook_set_dirty,
+            commands::notebook::notebook_close_window,
+            commands::notebook::notebook_take_pending_open,
+            commands::notebook::notebook_export_html,
+            commands::notebook::notebook_export_jupyter,
+            commands::notebook::notebook_compute_card,
             commands::list_supported_formats,
             commands::get_settings,
             commands::chart::compute_chart,

@@ -7,6 +7,16 @@ import type { SqlExportRequest, SqlResultColumn, SqlWorkspaceBackend } from "./b
 import { useSqlResultView } from "./useSqlResultView";
 
 interface Props {
+  notebookState?: Pick<
+    import("../notebook/runtimeState").NotebookSqlRuntimeState,
+    "draftPlan" | "committedPlan" | "grid"
+  >;
+  onNotebookViewChange?(
+    view: Pick<
+      import("../notebook/runtimeState").NotebookSqlRuntimeState,
+      "draftPlan" | "committedPlan" | "grid"
+    >,
+  ): void;
   active: boolean;
   api: SqlWorkspaceBackend;
   backend: BackendAdapter;
@@ -38,6 +48,8 @@ const FORMATS = [
 ] as const;
 
 export function SqlResults({
+  notebookState,
+  onNotebookViewChange,
   active,
   api,
   backend,
@@ -57,6 +69,30 @@ export function SqlResults({
   onChartSelection,
 }: Props) {
   const view = useSqlResultView(api, runId, resultId, page);
+  const notebookListener = useRef(onNotebookViewChange);
+  notebookListener.current = onNotebookViewChange;
+  const notebookGrid = useRef(notebookState?.grid ?? { order: [], hidden: [], widths: {} });
+  const notebookRestored = useRef(false);
+  const [notebookReady, setNotebookReady] = useState(!notebookState);
+  useEffect(() => {
+    if (notebookRestored.current) return;
+    notebookRestored.current = true;
+    if (notebookState)
+      void view.apply(notebookState.committedPlan).then(() => {
+        view.setDraftPlan(notebookState.draftPlan);
+        setNotebookReady(true);
+      });
+    // Restore once for this mounted result; subsequent edits are normal view operations.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (notebookReady)
+      notebookListener.current?.({
+        draftPlan: view.plan,
+        committedPlan: view.committedPlan,
+        grid: notebookGrid.current,
+      });
+  }, [view.plan, view.committedPlan, notebookReady]);
   const clipboard = useRef<ResultClipboardHandle>(null);
   const exportingRef = useRef(false);
   const mounted = useRef(false);
@@ -196,6 +232,16 @@ export function SqlResults({
       <VirtualDataGrid
         active={active}
         resultClipboardRef={clipboard}
+        notebookView={notebookState?.grid}
+        onNotebookViewChange={(grid) => {
+          notebookGrid.current = grid;
+          if (notebookReady)
+            notebookListener.current?.({
+              draftPlan: view.plan,
+              committedPlan: view.committedPlan,
+              grid,
+            });
+        }}
         documentId="sql-workspace"
         summary={summary}
         page={view.page}

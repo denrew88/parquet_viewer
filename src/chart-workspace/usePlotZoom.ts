@@ -8,11 +8,17 @@ type ZoomRange = PercentRange | { startValue: number; endValue: number };
 export type PlotView = Record<Axis, ZoomRange>;
 type View = PlotView;
 type Box = { left: number; top: number; right: number; bottom: number };
-type ViewState = { key: string; current: View; history: View[] };
+type ViewState = {
+  key: string;
+  current: View;
+  history: View[];
+  semanticDetail?: { kind: "range"; x: [number, number]; y?: [number, number] };
+  plotDomain?: [number, number, number, number];
+};
 type Drag = { id: number; start: Point; bounds: Box; target: HTMLDivElement };
 type ZoomEvent = Partial<PercentRange> & { dataZoomId?: string; batch?: ZoomEvent[] };
 
-export type PlotZoomCache = Map<string, ViewState>;
+export type PlotZoomCache = Map<string, ViewState> & { onChange?(): void };
 
 const axisIds = { x: "chart-x", y: "chart-y" };
 const axes = ["x", "y"] as const;
@@ -21,16 +27,7 @@ const fullRange = { start: 0, end: 100 };
 const fullView: View = { x: fullRange, y: fullRange };
 const historyLimit = 24;
 
-export const chartDataZoom = axes.map((axis) => ({
-  id: axisIds[axis],
-  type: "inside",
-  ...(axis === "x" ? { xAxisIndex: 0 } : { yAxisIndex: 0 }),
-  filterMode: "none",
-  zoomOnMouseWheel: "ctrl",
-  moveOnMouseMove: "shift",
-  moveOnMouseWheel: false,
-  cursorGrab: "crosshair",
-}));
+export { chartDataZoom } from "./plotZoomOptions";
 
 function isFull(view: View) {
   return axes.every((axis) => {
@@ -169,7 +166,9 @@ export function usePlotZoom(
     (instance: EChartsType) => {
       if (drag.current) finishDrag();
       const remembered = (cardId && cache?.get(cardId)) || state.current;
-      if (remembered.key !== viewKey) {
+      if (remembered.key === "notebook-restore") {
+        state.current = { ...remembered, key: viewKey };
+      } else if (remembered.key !== viewKey) {
         state.current = { key: viewKey, current: fullView, history: [] };
       } else {
         state.current = remembered;
@@ -203,9 +202,10 @@ export function usePlotZoom(
       if (now - lastNative.current > 250) remember();
       lastNative.current = now;
       state.current.current = next;
+      cache?.onChange?.();
       refresh();
     },
-    [refresh, remember],
+    [cache, refresh, remember],
   );
 
   function apply(view: View) {
@@ -214,6 +214,7 @@ export function usePlotZoom(
     remember();
     lastNative.current = -Infinity;
     state.current.current = view;
+    cache?.onChange?.();
     sendPlotView(instance, view);
     refresh();
   }
@@ -243,6 +244,7 @@ export function usePlotZoom(
       if (!previous || !chart.current) return;
       lastNative.current = -Infinity;
       state.current.current = previous;
+      cache?.onChange?.();
       sendPlotView(chart.current, previous);
       refresh();
     },

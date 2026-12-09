@@ -4,6 +4,7 @@ import {
   expectInsideViewport,
   expectNoHorizontalPageOverflow,
   expectVisibleControlsInside,
+  createEmptyNotebook,
   openMockFile,
 } from "./helpers";
 
@@ -16,6 +17,7 @@ test("keeps primary UI, dialogs, and query popovers unclipped", async ({ page },
   }[testInfo.project.name];
   if (!artifactName) throw new Error(`Unexpected Playwright project: ${testInfo.project.name}`);
   await page.goto("/");
+  await createEmptyNotebook(page);
   await expectNoHorizontalPageOverflow(page);
   await expectInsideViewport(page.locator(".app-toolbar"));
   await expectInsideViewport(page.locator(".document-tabs"));

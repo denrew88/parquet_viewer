@@ -142,6 +142,25 @@ pub async fn capture_chart_selection(
         }
         let source = reader(&state, &app, &request.source)?
             .ok_or_else(|| DataError::invalid_request("Select rows in a file or SQL grid."))?;
+        let source: Arc<dyn CopyRowReader> = if let ChartSource::File {
+            document_id,
+            session_id,
+            ..
+        } = &request.source
+        {
+            let provenance = state
+                .documents
+                .with_source(document_id, session_id, |data| {
+                    crate::query::NotebookExecutionSource::capture(document_id, session_id, data)
+                })
+                .map_err(document_error)??;
+            Arc::new(crate::copy::NotebookProvenanceReader::new(
+                source,
+                vec![provenance],
+            ))
+        } else {
+            source
+        };
         state
             .charts
             .capture(&request.request_id, source, &request.selection)

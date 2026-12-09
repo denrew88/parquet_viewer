@@ -1193,6 +1193,57 @@ describe("backend adapters", () => {
     expect(parseFileSummary(validSummary)).toEqual(validSummary);
     expect(parseDataPage(validPage)).toEqual(validPage);
   });
+  it("preserves original duplicate and blank column labels without renaming runtime keys", () => {
+    const columns = ["_dv_col_0", "_dv_col_1", "_dv_col_2"].map((name) => ({
+      ...validSummary.columns[0],
+      name,
+    }));
+    const parsed = parseFileSummary({
+      ...validSummary,
+      columnCount: 3,
+      columns,
+      columnLabels: { _dv_col_0: "amount", _dv_col_1: "amount", _dv_col_2: "" },
+    });
+    expect(parsed.columns.map((column) => column.name)).toEqual([
+      "_dv_col_0",
+      "_dv_col_1",
+      "_dv_col_2",
+    ]);
+    expect(parsed.columnLabels).toEqual({
+      _dv_col_0: "amount",
+      _dv_col_1: "amount",
+      _dv_col_2: "",
+    });
+    expect(Object.getPrototypeOf(parsed.columnLabels)).toBeNull();
+  });
+  it.each([
+    ["null", null],
+    ["array", ["label"]],
+    ["unknown runtime key", { missing: "label" }],
+    ["non-string label", { value: 42 }],
+    ["inherited map", Object.create({ value: "label" })],
+    ["symbol key", { [Symbol("value")]: "label" }],
+    ["accessor", Object.defineProperty({}, "value", { enumerable: true, get: () => "label" })],
+  ])("rejects malformed column label maps: %s", (_name, columnLabels) => {
+    expect(() => parseFileSummary({ ...validSummary, columnLabels })).toThrow(DataViewerError);
+  });
+  it("copies reserved runtime names into a prototype-safe label map", () => {
+    const names = ["__proto__", "constructor", "toString"];
+    const columnLabels = JSON.parse(
+      '{"__proto__":"original prototype label","constructor":"","toString":"label"}',
+    ) as unknown;
+    const parsed = parseFileSummary({
+      ...validSummary,
+      columnCount: 3,
+      columns: names.map((name) => ({ ...validSummary.columns[0], name })),
+      columnLabels,
+    });
+    expect(Object.getPrototypeOf(parsed.columnLabels)).toBeNull();
+    expect(Object.prototype.hasOwnProperty.call(parsed.columnLabels, "__proto__")).toBe(true);
+    expect(parsed.columnLabels?.__proto__).toBe("original prototype label");
+    expect(parsed.columnLabels?.constructor).toBe("");
+    expect(Object.getPrototypeOf({})).toBe(Object.prototype);
+  });
 
   it("accepts a calculating CSV summary and an unknown-total preview page", () => {
     expect(parseFileSummary(validCsvSummary)).toEqual(validCsvSummary);
@@ -1632,6 +1683,82 @@ describe("backend adapters", () => {
     expect(firstSummary.rowCountStatus.generation).toBe(2);
     expect(secondSummary.csvMetadata?.headerMode).toBe("auto");
     expect(secondSummary.rowCountStatus.generation).toBe(1);
+  });
+  it("keys retained-owner files by canonical path across separate requests and keeps CSV settings independent", async () => {
+    const owner = crypto.randomUUID(),
+      other = crypto.randomUUID();
+    const open = async (path: string, ownerId = owner) => {
+      const response = await browserMockBackend.openDataFile(
+        { requestId: crypto.randomUUID(), origin: "dialog", paths: [path] },
+        ownerId,
+      );
+      if (!("opened" in response)) throw new Error("Expected a batch open response.");
+      return response.opened[0];
+    };
+    const first = await open("C:/alpha/same.csv"),
+      second = await open("C:/beta/same.csv");
+    expect(first.documentId).not.toBe(second.documentId);
+    expect(first.sessionId).not.toBe(second.sessionId);
+    await browserMockBackend.configureCsv(first.documentId, first.sessionId, "absent");
+    const reopened = await open("c:\\ALPHA\\same.csv");
+    expect(reopened.documentId).toBe(first.documentId);
+    expect(reopened.sessionId).toBe(first.sessionId);
+    expect(reopened.summary.csvMetadata?.headerMode).toBe("absent");
+    const independent = await open("C:/alpha/same.csv", other);
+    expect(independent.documentId).not.toBe(first.documentId);
+    expect(independent.sessionId).not.toBe(first.sessionId);
+    expect(independent.summary.csvMetadata?.headerMode).toBe("auto");
+    const untouched = await browserMockBackend.getDataFileStatus(
+      second.documentId,
+      second.sessionId,
+    );
+    expect(("summary" in untouched ? untouched.summary : untouched).csvMetadata?.headerMode).toBe(
+      "auto",
+    );
+  });
+  it("retains the SQL fixture schemas when one owner opens each saved source in its own request", async () => {
+    const previous = window.location.href;
+    window.history.replaceState(null, "", "/?mock=sql22");
+    try {
+      const owner = crypto.randomUUID(),
+        opened = [];
+      for (const path of [
+        "C:\\sales\\orders.csv",
+        "D:\\archive\\orders.csv",
+        "D:\\reference\\customers.parquet",
+      ]) {
+        const response = await browserMockBackend.openDataFile(
+          { requestId: crypto.randomUUID(), origin: "dialog", paths: [path] },
+          owner,
+        );
+        if (!("opened" in response)) throw new Error("Expected a batch open response.");
+        opened.push(response.opened[0]);
+      }
+      expect(new Set(opened.map((file) => file.documentId)).size).toBe(3);
+      expect(new Set(opened.map((file) => file.sessionId)).size).toBe(3);
+      const tables = await browserMockBackend.sqlWorkspace!.describeTables(
+        opened.map(({ documentId, sessionId }) => ({ documentId, sessionId })),
+      );
+      expect(tables.map((table) => table.fileName)).toEqual([
+        "orders.csv",
+        "orders.csv",
+        "customers.parquet",
+      ]);
+      expect(tables.map((table) => table.columns.length)).toEqual([38, 38, 5]);
+      expect(tables.map((table) => table.nameModeAllowed)).toEqual([true, false, true]);
+      for (const file of opened)
+        await expect(
+          browserMockBackend.readPage({
+            documentId: file.documentId,
+            sessionId: file.sessionId,
+            offset: 0,
+            limit: 1,
+            columns: [file.initialPage.columns[0]],
+          }),
+        ).resolves.toMatchObject({ sessionId: file.sessionId });
+    } finally {
+      window.history.replaceState(null, "", previous);
+    }
   });
 
   it.each([

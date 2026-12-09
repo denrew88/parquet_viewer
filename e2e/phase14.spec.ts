@@ -1,7 +1,12 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { selectSettingsCategory } from "./settingsHelpers";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
-import { expectInsideViewport, expectNoHorizontalPageOverflow, openMockFile } from "./helpers";
+import {
+  createEmptyNotebook,
+  expectInsideViewport,
+  expectNoHorizontalPageOverflow,
+  openMockFile,
+} from "./helpers";
 
 interface Phase14Probe {
   executeQuery: number;
@@ -232,6 +237,7 @@ test("multi-sort panel expands, clamps, and keeps its footer accessible", async 
 test("display formats expose primary controls and one inline detail accordion", async ({
   page,
 }, testInfo) => {
+  await createEmptyNotebook(page);
   const artifactName = {
     "desktop-compact": "compact",
     "desktop-minimum": "minimum",

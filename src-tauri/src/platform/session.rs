@@ -12,6 +12,19 @@ pub const PAGE_CACHE_CAPACITY: usize = 8;
 pub const TOTAL_PAGE_CACHE_CAPACITY: usize = 64;
 pub const TOTAL_PAGE_CACHE_BYTES: usize = 256 * 1024 * 1024;
 pub const DOCUMENT_LIMIT: usize = 64;
+pub(crate) const DEFAULT_DOCUMENT_OWNER: &str = "default";
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct OwnedPath {
+    owner_id: String,
+    canonical_key: String,
+}
+fn owned_path(owner_id: &str, canonical_key: &str) -> OwnedPath {
+    OwnedPath {
+        owner_id: owner_id.into(),
+        canonical_key: canonical_key.into(),
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PageCacheKey {
@@ -249,14 +262,15 @@ struct DocumentRegistryState<T> {
     next_document_id: u64,
     next_session_id: u64,
     documents: HashMap<String, Arc<DocumentEntry<T>>>,
-    paths: HashMap<String, String>,
-    reservations: HashMap<String, String>,
+    paths: HashMap<OwnedPath, String>,
+    reservations: HashMap<OwnedPath, String>,
     closed_documents: HashMap<String, HashSet<String>>,
 }
 
 #[derive(Debug)]
 struct DocumentEntry<T> {
     document_id: String,
+    owner_id: String,
     canonical_key: String,
     state: Mutex<DocumentState<T>>,
 }
@@ -272,6 +286,7 @@ struct DocumentState<T> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PathReservation {
     document_id: String,
+    owner_id: String,
     canonical_key: String,
 }
 
@@ -283,6 +298,22 @@ pub enum ReservePath<T> {
 
 #[derive(Debug)]
 pub struct DocumentRef<T>(Arc<DocumentEntry<T>>);
+
+/// A notebook document is invisible to live reads until its entire workspace
+/// has been validated. IDs are allocated from the same monotonically increasing
+/// counters, so late responses from the previous workspace cannot match it.
+pub(crate) struct StagedDocument<T>(Arc<DocumentEntry<T>>);
+
+impl<T> StagedDocument<T> {
+    pub(crate) fn identity(&self) -> Result<(String, String), DocumentAccessError> {
+        let state = self
+            .0
+            .state
+            .lock()
+            .map_err(|_| DocumentAccessError::Unavailable)?;
+        Ok((self.0.document_id.clone(), state.session_id.clone()))
+    }
+}
 
 impl<T> Clone for DocumentRef<T> {
     fn clone(&self) -> Self {
@@ -334,6 +365,255 @@ impl<T> Default for DocumentRegistry<T> {
 }
 
 impl<T> DocumentRegistry<T> {
+    pub(crate) fn stage_notebook_document(
+        &self,
+        canonical_key: String,
+        source: T,
+        page: DataPage,
+    ) -> Result<StagedDocument<T>, DocumentAccessError> {
+        self.stage_notebook_document_owned(DEFAULT_DOCUMENT_OWNER, canonical_key, source, page)
+    }
+    pub(crate) fn stage_notebook_document_owned(
+        &self,
+        owner_id: &str,
+        canonical_key: String,
+        source: T,
+        page: DataPage,
+    ) -> Result<StagedDocument<T>, DocumentAccessError> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| DocumentAccessError::Unavailable)?;
+        let document_id = format!("document-{}", state.next_document_id);
+        let session_id = format!("session-{}", state.next_session_id);
+        state.next_document_id = state.next_document_id.saturating_add(1);
+        state.next_session_id = state.next_session_id.saturating_add(1);
+        let mut page_cache = PageCache::default();
+        page_cache.insert_at(
+            PageCacheKey::new(page.offset, 200, Some(page.columns.clone())),
+            page,
+            self.next_access(),
+        );
+        Ok(StagedDocument(Arc::new(DocumentEntry {
+            document_id,
+            owner_id: owner_id.into(),
+            canonical_key,
+            state: Mutex::new(DocumentState {
+                session_id,
+                previous_session_id: None,
+                source: Arc::new(source),
+                page_cache,
+            }),
+        })))
+    }
+
+    pub(crate) fn commit_notebook_documents(
+        &self,
+        documents: Vec<StagedDocument<T>>,
+    ) -> Result<(), DocumentAccessError> {
+        self.commit_notebook_documents_owned(DEFAULT_DOCUMENT_OWNER, documents)
+    }
+    pub(crate) fn commit_notebook_documents_owned(
+        &self,
+        owner_id: &str,
+        documents: Vec<StagedDocument<T>>,
+    ) -> Result<(), DocumentAccessError> {
+        if documents
+            .iter()
+            .any(|document| document.0.owner_id != owner_id)
+        {
+            return Err(DocumentAccessError::Unavailable);
+        }
+        if documents.len() > DOCUMENT_LIMIT {
+            return Err(DocumentAccessError::LimitReached {
+                limit: DOCUMENT_LIMIT,
+                open: documents.len(),
+                reserved: 0,
+            });
+        }
+        let mut old_entries: Vec<_> = self
+            .state
+            .lock()
+            .map_err(|_| DocumentAccessError::Unavailable)?
+            .documents
+            .values()
+            .filter(|entry| entry.owner_id == owner_id)
+            .cloned()
+            .collect();
+        old_entries.sort_by(|a, b| a.document_id.cmp(&b.document_id));
+        // Existing close/profile paths acquire document state before registry
+        // state. Keep that order, including an atomic multi-document swap.
+        let old_guards = old_entries
+            .iter()
+            .map(|entry| {
+                entry
+                    .state
+                    .lock()
+                    .map_err(|_| DocumentAccessError::Unavailable)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| DocumentAccessError::Unavailable)?;
+        if state
+            .reservations
+            .keys()
+            .any(|path| path.owner_id == owner_id)
+        {
+            return Err(DocumentAccessError::Unavailable);
+        }
+        if state
+            .documents
+            .values()
+            .filter(|entry| entry.owner_id == owner_id)
+            .count()
+            != old_entries.len()
+            || old_entries.iter().any(|entry| {
+                !state
+                    .documents
+                    .get(&entry.document_id)
+                    .is_some_and(|current| Arc::ptr_eq(current, entry))
+            })
+        {
+            return Err(DocumentAccessError::Unavailable);
+        }
+        let retained = state.documents.len().saturating_sub(old_entries.len());
+        if retained
+            .saturating_add(documents.len())
+            .saturating_add(state.reservations.len())
+            > DOCUMENT_LIMIT
+        {
+            return Err(DocumentAccessError::LimitReached {
+                limit: DOCUMENT_LIMIT,
+                open: retained + documents.len(),
+                reserved: state.reservations.len(),
+            });
+        }
+        if documents
+            .iter()
+            .any(|document| state.documents.contains_key(&document.0.document_id))
+        {
+            return Err(DocumentAccessError::Unavailable);
+        }
+        let mut old = Vec::with_capacity(old_entries.len());
+        for entry in &old_entries {
+            if let Some(removed) = state.documents.remove(&entry.document_id) {
+                old.push(removed);
+            }
+        }
+        state.paths.retain(|path, _| path.owner_id != owner_id);
+        for document in documents {
+            // Different saved configurations of a single file can be staged;
+            // only the first remains the canonical-path reopen destination.
+            state
+                .paths
+                .entry(owned_path(owner_id, &document.0.canonical_key))
+                .or_insert_with(|| document.0.document_id.clone());
+            state
+                .documents
+                .insert(document.0.document_id.clone(), document.0);
+        }
+        for (entry, document) in old_entries.iter().zip(&old_guards) {
+            let known = state
+                .closed_documents
+                .entry(entry.document_id.clone())
+                .or_default();
+            known.insert(document.session_id.clone());
+            if let Some(previous) = &document.previous_session_id {
+                known.insert(previous.clone());
+            }
+        }
+        self.reservation_changed.notify_all();
+        drop(state);
+        drop(old_guards);
+        drop(old);
+        self.trim_cache();
+        Ok(())
+    }
+
+    pub(crate) fn publish_notebook_source(
+        &self,
+        document: StagedDocument<T>,
+        replace: Option<(&str, &str)>,
+    ) -> Result<(), DocumentAccessError> {
+        let old_entry = replace.map(|(id, _)| self.entry(id)).transpose()?;
+        let old_guard = old_entry
+            .as_ref()
+            .map(|entry| {
+                entry
+                    .state
+                    .lock()
+                    .map_err(|_| DocumentAccessError::Unavailable)
+            })
+            .transpose()?;
+        if let (Some((id, session)), Some(old)) = (replace, old_guard.as_ref()) {
+            ensure_session(id, &old.session_id, session)?;
+        }
+        if old_entry
+            .as_ref()
+            .is_some_and(|old| old.owner_id != document.0.owner_id)
+        {
+            return Err(DocumentAccessError::Unavailable);
+        }
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| DocumentAccessError::Unavailable)?;
+        if let Some((id, _)) = replace {
+            if !state
+                .documents
+                .get(id)
+                .zip(old_entry.as_ref())
+                .is_some_and(|(current, old)| Arc::ptr_eq(current, old))
+            {
+                return Err(DocumentAccessError::Unavailable);
+            }
+        } else if state
+            .documents
+            .len()
+            .saturating_add(state.reservations.len())
+            >= DOCUMENT_LIMIT
+        {
+            return Err(DocumentAccessError::LimitReached {
+                limit: DOCUMENT_LIMIT,
+                open: state.documents.len(),
+                reserved: state.reservations.len(),
+            });
+        }
+        let lookup = owned_path(&document.0.owner_id, &document.0.canonical_key);
+        if state.reservations.contains_key(&lookup) {
+            return Err(DocumentAccessError::Unavailable);
+        }
+        if let Some(existing) = state.paths.get(&lookup) {
+            if replace.is_none_or(|(id, _)| existing != id) {
+                return Err(DocumentAccessError::Unavailable);
+            }
+        }
+        let mut removed = None;
+        if let Some((id, session)) = replace {
+            if let Some(old) = state.documents.remove(id) {
+                state
+                    .paths
+                    .remove(&owned_path(&old.owner_id, &old.canonical_key));
+                state
+                    .closed_documents
+                    .entry(id.into())
+                    .or_default()
+                    .insert(session.into());
+                removed = Some(old);
+            }
+        }
+        state.paths.insert(lookup, document.0.document_id.clone());
+        state
+            .documents
+            .insert(document.0.document_id.clone(), document.0);
+        drop(state);
+        drop(old_guard);
+        drop(removed);
+        self.trim_cache();
+        Ok(())
+    }
     pub(crate) fn has_open_or_reserved_path(
         &self,
         canonical_key: &str,
@@ -342,8 +622,14 @@ impl<T> DocumentRegistry<T> {
             .state
             .lock()
             .map_err(|_| DocumentAccessError::Unavailable)?;
-        Ok(state.paths.contains_key(canonical_key)
-            || state.reservations.contains_key(canonical_key))
+        Ok(state
+            .documents
+            .values()
+            .any(|document| document.canonical_key == canonical_key)
+            || state
+                .reservations
+                .keys()
+                .any(|path| path.canonical_key == canonical_key))
     }
 
     /// Reserves capacity for a canonical path without performing file I/O while
@@ -353,12 +639,20 @@ impl<T> DocumentRegistry<T> {
         &self,
         canonical_key: String,
     ) -> Result<ReservePath<T>, DocumentAccessError> {
+        self.reserve_path_owned(DEFAULT_DOCUMENT_OWNER, canonical_key)
+    }
+    pub(crate) fn reserve_path_owned(
+        &self,
+        owner_id: &str,
+        canonical_key: String,
+    ) -> Result<ReservePath<T>, DocumentAccessError> {
+        let lookup = owned_path(owner_id, &canonical_key);
         let mut state = self
             .state
             .lock()
             .map_err(|_| DocumentAccessError::Unavailable)?;
         loop {
-            if let Some(document_id) = state.paths.get(&canonical_key) {
+            if let Some(document_id) = state.paths.get(&lookup) {
                 let entry = state
                     .documents
                     .get(document_id)
@@ -366,7 +660,7 @@ impl<T> DocumentRegistry<T> {
                     .ok_or(DocumentAccessError::Unavailable)?;
                 return Ok(ReservePath::Existing(DocumentRef(entry)));
             }
-            if !state.reservations.contains_key(&canonical_key) {
+            if !state.reservations.contains_key(&lookup) {
                 break;
             }
             state = self
@@ -387,20 +681,19 @@ impl<T> DocumentRegistry<T> {
 
         let document_id = format!("document-{}", state.next_document_id);
         state.next_document_id = state.next_document_id.saturating_add(1);
-        state
-            .reservations
-            .insert(canonical_key.clone(), document_id.clone());
+        state.reservations.insert(lookup, document_id.clone());
         Ok(ReservePath::Reserved(PathReservation {
             document_id,
+            owner_id: owner_id.into(),
             canonical_key,
         }))
     }
 
     pub fn cancel_reservation(&self, reservation: &PathReservation) {
         if let Ok(mut state) = self.state.lock() {
-            if state.reservations.get(&reservation.canonical_key) == Some(&reservation.document_id)
-            {
-                state.reservations.remove(&reservation.canonical_key);
+            let lookup = owned_path(&reservation.owner_id, &reservation.canonical_key);
+            if state.reservations.get(&lookup) == Some(&reservation.document_id) {
+                state.reservations.remove(&lookup);
                 self.reservation_changed.notify_all();
             }
         }
@@ -417,7 +710,8 @@ impl<T> DocumentRegistry<T> {
             .state
             .lock()
             .map_err(|_| DocumentAccessError::Unavailable)?;
-        if state.reservations.get(&reservation.canonical_key) != Some(&reservation.document_id) {
+        let lookup = owned_path(&reservation.owner_id, &reservation.canonical_key);
+        if state.reservations.get(&lookup) != Some(&reservation.document_id) {
             return Err(DocumentAccessError::Closed {
                 document_id: reservation.document_id,
             });
@@ -428,6 +722,7 @@ impl<T> DocumentRegistry<T> {
         page_cache.insert_at(initial_key, initial_page, self.next_access());
         let entry = Arc::new(DocumentEntry {
             document_id: reservation.document_id.clone(),
+            owner_id: reservation.owner_id.clone(),
             canonical_key: reservation.canonical_key.clone(),
             state: Mutex::new(DocumentState {
                 session_id: session_id.clone(),
@@ -436,14 +731,13 @@ impl<T> DocumentRegistry<T> {
                 page_cache,
             }),
         });
-        state.paths.insert(
-            reservation.canonical_key.clone(),
-            reservation.document_id.clone(),
-        );
+        state
+            .paths
+            .insert(lookup.clone(), reservation.document_id.clone());
         state
             .documents
             .insert(reservation.document_id.clone(), entry);
-        state.reservations.remove(&reservation.canonical_key);
+        state.reservations.remove(&lookup);
         self.reservation_changed.notify_all();
         let identity = (reservation.document_id, session_id);
         drop(state);
@@ -483,6 +777,23 @@ impl<T> DocumentRegistry<T> {
         let result = operation(&source);
         self.validate(document_id, session_id)?;
         Ok(result)
+    }
+
+    pub(crate) fn pin_notebook_source(
+        &self,
+        document_id: &str,
+        session_id: &str,
+    ) -> Result<Arc<T>, DocumentAccessError> {
+        let entry = self.entry(document_id)?;
+        let state = entry
+            .state
+            .lock()
+            .map_err(|_| DocumentAccessError::Unavailable)?;
+        ensure_session(document_id, &state.session_id, session_id)?;
+        let source = Arc::clone(&state.source);
+        drop(state);
+        self.validate(document_id, session_id)?;
+        Ok(source)
     }
 
     pub fn get_or_load_page<E>(
@@ -603,7 +914,14 @@ impl<T> DocumentRegistry<T> {
                     document_id: document_id.to_owned(),
                 });
             }
-            registry.paths.remove(&entry.canonical_key);
+            let lookup = owned_path(&entry.owner_id, &entry.canonical_key);
+            if registry
+                .paths
+                .get(&lookup)
+                .is_some_and(|id| id == document_id)
+            {
+                registry.paths.remove(&lookup);
+            }
             let removed = registry.documents.remove(document_id);
             registry
                 .closed_documents
@@ -759,6 +1077,197 @@ fn ensure_session(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn commit_owned<T>(
+        registry: &DocumentRegistry<T>,
+        owner: &str,
+        path: &str,
+        source: T,
+    ) -> (String, String) {
+        let ReservePath::Reserved(reservation) =
+            registry.reserve_path_owned(owner, path.into()).unwrap()
+        else {
+            panic!("Expected a fresh owner/path reservation");
+        };
+        registry
+            .commit(reservation, source, key(0, 1, None), page(0, 1))
+            .unwrap()
+    }
+
+    #[test]
+    fn notebook_owners_share_physical_protection_not_mutable_sessions() {
+        let registry = DocumentRegistry::default();
+        let a = commit_owned(&registry, "owner-a", "same.csv", 10);
+        let b = commit_owned(&registry, "owner-b", "same.csv", 20);
+        assert_ne!(a, b);
+        let ReservePath::Existing(reused) = registry
+            .reserve_path_owned("owner-a", "same.csv".into())
+            .unwrap()
+        else {
+            panic!("Duplicate open in one notebook must reuse its document");
+        };
+        assert_eq!(registry.identity(&reused).unwrap(), a);
+        let new_a = registry.replace_source(&a.0, &a.1, 30).unwrap();
+        assert_eq!(
+            registry.with_source(&b.0, &b.1, |value| *value).unwrap(),
+            20
+        );
+        registry.close(&a.0, &new_a).unwrap();
+        assert!(registry.has_open_or_reserved_path("same.csv").unwrap());
+        assert_eq!(
+            registry.with_source(&b.0, &b.1, |value| *value).unwrap(),
+            20
+        );
+        registry.close(&b.0, &b.1).unwrap();
+        assert!(!registry.has_open_or_reserved_path("same.csv").unwrap());
+        let ReservePath::Reserved(reservation) = registry
+            .reserve_path_owned("owner-b", "pending.csv".into())
+            .unwrap()
+        else {
+            panic!();
+        };
+        assert!(registry.has_open_or_reserved_path("pending.csv").unwrap());
+        registry.cancel_reservation(&reservation);
+        assert!(!registry.has_open_or_reserved_path("pending.csv").unwrap());
+    }
+
+    #[test]
+    fn notebook_owner_swap_preserves_other_owner_and_its_pending_open() {
+        let registry = DocumentRegistry::default();
+        let a = commit_owned(&registry, "owner-a", "same.csv", 10);
+        let b = commit_owned(&registry, "owner-b", "same.csv", 20);
+        let ReservePath::Reserved(pending) = registry
+            .reserve_path_owned("owner-b", "other.csv".into())
+            .unwrap()
+        else {
+            panic!();
+        };
+        let staged = registry
+            .stage_notebook_document_owned("owner-a", "same.csv".into(), 30, page(0, 1))
+            .unwrap();
+        let next = staged.identity().unwrap();
+        registry
+            .commit_notebook_documents_owned("owner-a", vec![staged])
+            .unwrap();
+        assert!(registry.with_source(&a.0, &a.1, |value| *value).is_err());
+        assert_eq!(
+            registry
+                .with_source(&next.0, &next.1, |value| *value)
+                .unwrap(),
+            30
+        );
+        assert_eq!(
+            registry.with_source(&b.0, &b.1, |value| *value).unwrap(),
+            20
+        );
+        let b_next = registry
+            .commit(pending, 40, key(0, 1, None), page(0, 1))
+            .unwrap();
+        assert_eq!(
+            registry
+                .with_source(&b_next.0, &b_next.1, |value| *value)
+                .unwrap(),
+            40
+        );
+        // Legacy/default replacement cannot delete either explicit owner.
+        registry.commit_notebook_documents(vec![]).unwrap();
+        assert_eq!(registry.len(), 3);
+        let wrong = registry
+            .stage_notebook_document_owned("owner-b", "wrong.csv".into(), 50, page(0, 1))
+            .unwrap();
+        assert!(registry
+            .commit_notebook_documents_owned("owner-a", vec![wrong])
+            .is_err());
+        assert_eq!(
+            registry
+                .with_source(&next.0, &next.1, |value| *value)
+                .unwrap(),
+            30
+        );
+        assert_eq!(
+            registry.with_source(&b.0, &b.1, |value| *value).unwrap(),
+            20
+        );
+    }
+
+    #[test]
+    fn notebook_owner_addition_keeps_the_global_document_limit_atomic() {
+        let registry = DocumentRegistry::default();
+        let mut identities = Vec::new();
+        for index in 0..DOCUMENT_LIMIT {
+            identities.push(commit_owned(
+                &registry,
+                if index % 2 == 0 { "owner-a" } else { "owner-b" },
+                &format!("path-{index}"),
+                index,
+            ));
+        }
+        let stage = registry
+            .stage_notebook_document_owned("owner-c", "new.csv".into(), 99, page(0, 1))
+            .unwrap();
+        assert!(matches!(
+            registry.commit_notebook_documents_owned("owner-c", vec![stage]),
+            Err(DocumentAccessError::LimitReached { .. })
+        ));
+        assert_eq!(registry.len(), DOCUMENT_LIMIT);
+        for (index, (id, session)) in identities.iter().enumerate() {
+            assert_eq!(
+                registry.with_source(id, session, |value| *value).unwrap(),
+                index
+            );
+        }
+    }
+
+    #[test]
+    fn notebook_staging_preserves_live_documents_and_uses_fresh_ids_at_commit() {
+        let registry = DocumentRegistry::default();
+        let (old_id, old_session) = commit_document(&registry, "same-path", 10);
+        let pinned = registry.pin_notebook_source(&old_id, &old_session).unwrap();
+        let stage = registry
+            .stage_notebook_document("same-path".into(), 20, page(0, 1))
+            .unwrap();
+        let (new_id, new_session) = stage.identity().unwrap();
+        assert_ne!(new_id, old_id);
+        assert_ne!(new_session, old_session);
+        assert_eq!(
+            registry
+                .with_source(&old_id, &old_session, |source| *source)
+                .unwrap(),
+            10
+        );
+        assert!(registry
+            .with_source(&new_id, &new_session, |source| *source)
+            .is_err());
+        registry.commit_notebook_documents(vec![stage]).unwrap();
+        assert_eq!(*pinned, 10);
+        assert_eq!(
+            registry
+                .with_source(&new_id, &new_session, |source| *source)
+                .unwrap(),
+            20
+        );
+        assert!(registry
+            .with_source(&old_id, &old_session, |source| *source)
+            .is_err());
+        assert!(registry.close(&old_id, &old_session).is_ok());
+    }
+
+    #[test]
+    fn abandoned_notebook_stage_does_not_replace_a_live_source() {
+        let registry = DocumentRegistry::default();
+        let (id, session) = commit_document(&registry, "path", 1);
+        let staged = registry
+            .stage_notebook_document("path".into(), 2, page(0, 1))
+            .unwrap();
+        drop(staged);
+        assert_eq!(
+            registry
+                .with_source(&id, &session, |source| *source)
+                .unwrap(),
+            1
+        );
+        assert_eq!(registry.len(), 1);
+    }
     use std::{
         cell::Cell,
         sync::{

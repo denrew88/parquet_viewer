@@ -1,0 +1,112 @@
+[
+  {
+    "name": "single-lowercase",
+    "id": "a",
+    "accepted": true
+  },
+  {
+    "name": "single-number",
+    "id": "0",
+    "accepted": true
+  },
+  {
+    "name": "single-hyphen",
+    "id": "-",
+    "accepted": true
+  },
+  {
+    "name": "single-underscore",
+    "id": "_",
+    "accepted": true
+  },
+  {
+    "name": "ascii-mixed",
+    "id": "Az09_-",
+    "accepted": true
+  },
+  {
+    "name": "maximum-minus-one",
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "accepted": true
+  },
+  {
+    "name": "maximum",
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "accepted": true
+  },
+  {
+    "name": "maximum-plus-one",
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "accepted": false
+  },
+  {
+    "name": "uuid-pair-underscore",
+    "id": "bcdab052-1419-434e-a7f2-d969c8c4cb4a_51a112b8-1283-4caf-8ac7-0be4d6dc64d4",
+    "accepted": true
+  },
+  {
+    "name": "old-uuid-pair-colon",
+    "id": "bcdab052-1419-434e-a7f2-d969c8c4cb4a:51a112b8-1283-4caf-8ac7-0be4d6dc64d4",
+    "accepted": false
+  },
+  {
+    "name": "empty",
+    "id": "",
+    "accepted": false
+  },
+  {
+    "name": "space",
+    "id": "a b",
+    "accepted": false
+  },
+  {
+    "name": "trailing-newline",
+    "id": "valid\n",
+    "accepted": false
+  },
+  {
+    "name": "carriage-return",
+    "id": "valid\r",
+    "accepted": false
+  },
+  {
+    "name": "tab",
+    "id": "a\tb",
+    "accepted": false
+  },
+  {
+    "name": "dot",
+    "id": "a.b",
+    "accepted": false
+  },
+  {
+    "name": "slash",
+    "id": "a/b",
+    "accepted": false
+  },
+  {
+    "name": "backslash",
+    "id": "a\\b",
+    "accepted": false
+  },
+  {
+    "name": "nul",
+    "id": "a\u0000b",
+    "accepted": false
+  },
+  {
+    "name": "latin-unicode",
+    "id": "é",
+    "accepted": false
+  },
+  {
+    "name": "korean",
+    "id": "분석",
+    "accepted": false
+  },
+  {
+    "name": "emoji",
+    "id": "😀",
+    "accepted": false
+  }
+]

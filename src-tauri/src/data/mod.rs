@@ -6,6 +6,7 @@ mod csv_prepare;
 mod csv_profile;
 mod csv_source;
 mod duration;
+pub(crate) mod notebook_snapshot;
 mod oes_hdf5_source;
 mod parquet_source;
 mod registry;

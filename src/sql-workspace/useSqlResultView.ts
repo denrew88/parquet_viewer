@@ -279,11 +279,13 @@ export function useSqlResultView(
 
   return {
     plan,
+    setDraftPlan: setPlan,
     toolbar,
     draftDiffers: hasView(plan) && plan !== applied?.plan,
     applying:
       toolbar.state === "queued" || toolbar.state === "running" || toolbar.state === "cancelling",
     viewId: applied?.task.id,
+    committedPlan: applied?.plan ?? EMPTY_QUERY_PLAN,
     page: applied?.page ?? baseVisiblePage,
     findTarget,
     apply,

@@ -2,7 +2,7 @@
 
 Data Viewer는 CSV와 Parquet 파일을 탐색하고 분석하는 Windows용 데스크톱 프로그램이다. 대용량 파일을 표로 살펴보고, 필요한 셀이나 행을 Excel로 복사할 수 있다. 여러 파일을 SQL로 함께 조회하고, 파일·쿼리 결과·선택한 셀 범위를 차트로 비교할 수 있다.
 
-[**Windows용 Data Viewer 다운로드**](https://github.com/denrew88/parquet_viewer/releases/latest) · [**사용 설명서**](docs/USER_GUIDE.md) · [v0.24.0 변경 사항](#v0240에서-달라진-점)
+[**Windows용 Data Viewer 다운로드**](https://github.com/denrew88/parquet_viewer/releases/latest) · [**사용 설명서**](docs/USER_GUIDE.md) · [v0.25.0 변경 사항](#v0250에서-달라진-점)
 
 ## 시작하기
 
@@ -50,6 +50,14 @@ Data Viewer는 CSV와 Parquet 파일을 탐색하고 분석하는 Windows용 데
 | **OEF H5 v3** | 해당 구조의 `.h5`, `.hdf5` 파일을 표로 표시한다. |
 
 SQL 입력은 CSV와 Parquet를 지원한다. 원본 파일은 읽기 전용으로 열며, 기존 출력 파일은 Windows 저장 대화상자에서 덮어쓰기를 승인한 경우 교체한다. 열린 원본과 쿼리에 사용한 원본은 보호한다.
+
+## v0.25.0에서 달라진 점
+
+- **Data·SQL·Charts 작업 공간** 사이를 오가며 열린 파일, 쿼리와 차트 상태를 유지한다. **Files**와 원본 참조 패널로 작업에 연결된 데이터를 확인할 수 있다.
+- **Shift·Ctrl로 여러 열 제목을 선택**하여 차트를 만들 수 있다. 큰 SQL 선택 범위는 셀을 한꺼번에 메모리에 복사하지 않고 참조한다.
+- SQL에서 **원본 전체 탐색과 세 칸 너비 조절**을 지원하고 결과의 100만 행 고정 제한을 없앴다. 결과 그리드의 Ctrl+A와 SQL 탭 제목 직접 편집도 지원한다.
+- 차트의 **희소값·작은 그룹 표현과 확대 상세 조회**를 개선했다. 선택 범위의 원본 값 미리보기, 카드 선택, Delete와 우클릭 메뉴를 제공한다.
+- **Settings를 종류별로 개편**하고 CSV 캐시와 SQL 임시 폴더를 탐색기로 여는 버튼을 추가했다.
 
 ## v0.24.0에서 달라진 점
 

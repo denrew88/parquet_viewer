@@ -4,10 +4,13 @@ import {
   useMemo,
   useRef,
   useState,
+  useId,
   lazy,
   Suspense,
   type KeyboardEvent,
   type ReactNode,
+  type MutableRefObject,
+  type SetStateAction,
 } from "react";
 import {
   ChevronLeft,
@@ -36,6 +39,7 @@ import {
   type CsvParsingProfileWire,
   type CsvPreparationStatus,
   type CsvProfileMode,
+  type CsvProfileResponse,
   type CsvValidationStatusWire,
   type DataPage,
   type DocumentSummaryResponse,
@@ -108,6 +112,35 @@ import type {
   SqlNavigationRequest,
 } from "./workspaceNavigation";
 import { createChartTransport } from "./chartTransport";
+import {
+  NotebookControls,
+  type NotebookControlHandle,
+  type NotebookControlStatus,
+} from "./notebook/NotebookControls";
+import { NotebookHost, type NotebookRuntimeHandle } from "./notebook/NotebookHost";
+import { defaultNotebookBackend, type NotebookBackend } from "./notebook/backend";
+import {
+  NotebookRuntimeAdapter,
+  remapGrid,
+  remapPlan,
+  restoreNotebookStates,
+  type NotebookLiveFile,
+} from "./notebook/runtimeAdapter";
+import { NotebookLeaseBarrier } from "./notebook/leaseBarrier";
+import { notebookChartRequestId } from "./notebook/requestId";
+import { NotebookViewReview } from "./notebook/NotebookViewReview";
+import { applyViewMapping, suggestViewMapping } from "./notebook/viewRelink";
+import type {
+  NotebookAnalysisView,
+  NotebookDataState,
+  NotebookGridView,
+  NotebookOpenResponse,
+  NotebookRelinkResponse,
+  NotebookRenderedCard,
+  NotebookRuntimeMap,
+  NotebookWorkspace,
+} from "./notebook/model";
+import type { NotebookSqlRuntime, NotebookChartRuntime } from "./notebook/runtimeState";
 import { MAX_CHART_BLOCK_CELLS, MAX_CHART_BLOCK_COLUMNS } from "./chart-workspace/contract";
 import type {
   ChartColumn,
@@ -124,7 +157,7 @@ const sameFileSource = (source: SqlSourceIdentity, other: SqlSourceIdentity) =>
 const chartColumns = (summary: FileSummary): ChartColumn[] =>
   summary.columns.map((column) => ({
     id: column.name,
-    name: column.name,
+    name: summary.columnLabels?.[column.name] ?? column.name,
     logicalType: column.valueLogicalType || column.logicalType,
   }));
 
@@ -160,8 +193,25 @@ interface OpenFileError {
 }
 
 export interface AppProps {
+  notebookBackend?: NotebookBackend;
   backend?: BackendAdapter;
   dragDropAdapter?: DragDropAdapter;
+}
+export interface NotebookWorkspaceProps extends AppProps {
+  runtimeId?: string;
+  domNamespace?: string;
+  runtimeActive?: boolean;
+  notebookName?: string;
+  notebookMenuHost?: HTMLElement | null;
+  notebookSidebarMenu?: boolean;
+  initialNotebookPath?: string;
+  runtimeHandle?: MutableRefObject<NotebookRuntimeHandle | null>;
+  onNotebookStatus?(status: NotebookControlStatus): void;
+  onNewNotebook?(): void;
+  onOpenNotebook?(): void;
+  onCloseNotebook?(): void;
+  onInitialOpenResult?(success: boolean, error?: string): void;
+  subscribeAppSettings?(reader: (settings: AppSettings) => void): () => void;
 }
 
 interface DropTargetState {
@@ -353,6 +403,7 @@ function BackendStatus({ state }: { state: BackendState }) {
 }
 
 function EmptyState({ formats, tab }: { formats: readonly FormatDescriptor[]; tab: WorkspaceTab }) {
+  const titleId = useId();
   const content =
     tab === "data" && formats.length > 0
       ? {
@@ -361,15 +412,17 @@ function EmptyState({ formats, tab }: { formats: readonly FormatDescriptor[]; ta
         }
       : emptyStateCopy[tab];
   return (
-    <section className="empty-state" aria-labelledby="empty-state-title">
+    <section className="empty-state" aria-labelledby={titleId}>
       <FileSpreadsheet className="empty-state__icon" aria-hidden="true" />
-      <h2 id="empty-state-title">{content.title}</h2>
+      <h2 id={titleId}>{content.title}</h2>
       <p>{content.detail}</p>
     </section>
   );
 }
 
 interface DataViewProps {
+  notebookView?: NotebookGridView;
+  onNotebookViewChange?(view: NotebookGridView): void;
   columnValuesBackend?: BackendAdapter;
   active?: boolean;
   cancelDataBoundaryNavigation: BackendAdapter["cancelDataBoundaryNavigation"];
@@ -425,6 +478,8 @@ export function isCsvDataInteractionBlocked(
 }
 
 function DataView({
+  notebookView,
+  onNotebookViewChange,
   active = true,
   cancelDataBoundaryNavigation,
   copyLimits,
@@ -664,6 +719,8 @@ function DataView({
           ref={interactionSurfaceRef}
         >
           <VirtualDataGrid
+            notebookView={notebookView}
+            onNotebookViewChange={onNotebookViewChange}
             columnValuesBackend={columnValuesBackend}
             active={active && !interactionBlocked}
             cancelDataBoundaryNavigation={cancelDataBoundaryNavigation}
@@ -753,8 +810,8 @@ function SchemaView({ summary }: { summary: FileSummary }) {
           <tbody>
             {summary.columns.map((column) => (
               <tr key={column.name}>
-                <th scope="row" title={column.name}>
-                  {column.name}
+                <th scope="row" title={summary.columnLabels?.[column.name] ?? column.name}>
+                  {summary.columnLabels?.[column.name] ?? column.name}
                 </th>
                 <td>{column.logicalType}</td>
                 <td>{column.physicalType}</td>
@@ -799,16 +856,17 @@ function formatBytes(bytes: number): string {
 }
 
 function GenericFormatDetails({ sections }: { sections: readonly FormatDetailsSection[] }) {
+  const id = useId();
   return (
     <>
       {sections.map((section) => (
         <section
-          aria-labelledby={`format-details-${section.id}`}
+          aria-labelledby={`${id}-format-details-${section.id}`}
           className="format-details"
           key={section.id}
         >
           <div className="row-groups__heading">
-            <h3 id={`format-details-${section.id}`}>{section.title}</h3>
+            <h3 id={`${id}-format-details-${section.id}`}>{section.title}</h3>
             {section.kind === "table" && section.truncated && <span>Preview truncated</span>}
           </div>
           {section.kind === "keyValue" ? (
@@ -880,6 +938,7 @@ function MetadataView({
   onHeaderModeChange(mode: CsvHeaderMode): void;
   summary: FileSummary;
 }) {
+  const metadataId = useId();
   const csv = summary.csvMetadata;
   const showRowGroups = hasCapability(summary, "rowGroups");
   const genericSections = (summary.formatDetails ?? []).filter(
@@ -912,9 +971,9 @@ function MetadataView({
           )}
         </dl>
         {csv && (
-          <section className="csv-metadata" aria-labelledby="csv-metadata-heading">
+          <section className="csv-metadata" aria-labelledby={`${metadataId}-csv-metadata-heading`}>
             <div className="row-groups__heading">
-              <h3 id="csv-metadata-heading">CSV parsing</h3>
+              <h3 id={`${metadataId}-csv-metadata-heading`}>CSV parsing</h3>
               <span>{summary.rowCountStatus.state}</span>
             </div>
             <dl className="metadata-grid csv-metadata__grid">
@@ -1007,9 +1066,9 @@ function MetadataView({
           </section>
         )}
         {showRowGroups && (
-          <section className="row-groups" aria-labelledby="row-groups-heading">
+          <section className="row-groups" aria-labelledby={`${metadataId}-row-groups-heading`}>
             <div className="row-groups__heading">
-              <h3 id="row-groups-heading">Row groups</h3>
+              <h3 id={`${metadataId}-row-groups-heading`}>Row groups</h3>
               <span>{summary.rowGroupCount.toLocaleString()} groups</span>
             </div>
             <div className="row-groups__scroll">
@@ -1264,10 +1323,121 @@ function normalizedSummaryResponse(
   return "summary" in value ? value : { documentId, sessionId: value.sessionId, summary: value };
 }
 
-function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapter }: AppProps) {
+function notebookBackendOverlay<T extends object>(source: T, overrides: Partial<T>): T {
+  // Preserve live adapter delegation for instrumentation and generation-specific
+  // behavior instead of copying every method reference at mount time.
+  return Object.assign(Object.create(source) as T, overrides);
+}
+
+export function NotebookWorkspace({
+  backend: rawBackend = defaultBackend,
+  dragDropAdapter = defaultDragDropAdapter,
+  notebookBackend = defaultNotebookBackend,
+  runtimeId = "standalone",
+  domNamespace = "",
+  runtimeActive = true,
+  notebookName,
+  notebookMenuHost,
+  notebookSidebarMenu,
+  initialNotebookPath,
+  runtimeHandle,
+  onNotebookStatus,
+  onNewNotebook,
+  onOpenNotebook,
+  onCloseNotebook,
+  onInitialOpenResult,
+  subscribeAppSettings,
+}: NotebookWorkspaceProps) {
+  const domId = useCallback(
+    (id: string) => (domNamespace ? `${domNamespace}-${id}` : id),
+    [domNamespace],
+  );
+  const notebookControls = useRef<NotebookControlHandle | null>(null);
+  const runtimeDisposed = useRef(false);
+  const runtimeRoot = useRef<HTMLDivElement>(null);
+  const activeOpenRequests = useRef(new Set<string>());
+  const [notebookLeaseBarrier] = useState(() => new NotebookLeaseBarrier());
+  const notebookCsvSources = useRef(new Set<string>());
+  const notebookCsvProfiles = useRef(new Map<string, CsvParsingProfileWire>());
+  const notebookCsvPending = useRef(new Map<string, Promise<CsvProfileResponse>>());
+  const notebookProfileReader = useRef<
+    (documentId: string, sessionId: string) => Promise<CsvProfileResponse>
+  >(async () => {
+    throw new Error("CSV profile reader is not ready.");
+  });
+  const notebookFetchProfile = useRef<(documentId: string, sessionId: string) => Promise<void>>(
+    async () => {},
+  );
+  const backend = useMemo<BackendAdapter>(
+    () =>
+      notebookBackendOverlay(rawBackend, {
+        getCsvProfile: (documentId, sessionId) =>
+          notebookProfileReader.current(documentId, sessionId),
+        closeDataFile: async (documentId, sessionId) => {
+          await notebookFetchProfile.current(documentId, sessionId).catch(() => {});
+          await notebookLeaseBarrier.wait();
+          await rawBackend.closeDataFile(documentId, sessionId);
+        },
+        configureCsv: async (documentId, sessionId, headerMode) => {
+          await notebookFetchProfile.current(documentId, sessionId).catch(() => {});
+          await notebookLeaseBarrier.wait();
+          return rawBackend.configureCsv(documentId, sessionId, headerMode);
+        },
+        applyCsvProfile: async (request) => {
+          await notebookFetchProfile.current(request.documentId, request.sessionId).catch(() => {});
+          await notebookLeaseBarrier.wait();
+          return rawBackend.applyCsvProfile(request);
+        },
+        sqlWorkspace: rawBackend.sqlWorkspace
+          ? notebookBackendOverlay(rawBackend.sqlWorkspace, {
+              releaseResult: async (runId, resultId) => {
+                await notebookLeaseBarrier.wait();
+                await rawBackend.sqlWorkspace!.releaseResult(runId, resultId);
+              },
+            })
+          : undefined,
+      }),
+    [rawBackend, notebookLeaseBarrier],
+  );
+  const [notebookEpoch, setNotebookEpoch] = useState(0);
+  const [notebookDiagnosticsHost, setNotebookDiagnosticsHost] = useState<HTMLDivElement | null>(
+    null,
+  );
+  const [notebookRevision, setNotebookRevision] = useState(0);
+  const notebookChanged = useCallback(() => {
+    if (!runtimeDisposed.current) setNotebookRevision((value) => value + 1);
+  }, []);
+  const notebookAdapter = useRef<NotebookRuntimeAdapter | null>(null);
+  if (!notebookAdapter.current) notebookAdapter.current = new NotebookRuntimeAdapter();
+  const notebookSql = useRef<{
+    capture(): NotebookSqlRuntime;
+    pruneHistory?(ids: ReadonlySet<string>): void;
+    retire?(): void;
+    resume?(): void;
+  } | null>(null);
+  const notebookCharts = useRef<{
+    capture(): NotebookChartRuntime;
+    retire?(): void;
+    resume?(): void;
+    dispose?(): Promise<void>;
+  } | null>(null);
+  const [notebookInitial, setNotebookInitial] = useState<ReturnType<
+    typeof restoreNotebookStates
+  > | null>(null);
+  const [notebookViewReview, setNotebookViewReview] = useState<string | null>(null);
+  const [notebookDataEpochs, setNotebookDataEpochs] = useState<Record<string, number>>({});
+  const notebookGridViews = useRef<Record<string, NotebookGridView>>({});
+  const notebookUnresolvedViews = useRef<
+    Record<string, NonNullable<NotebookDataState["unresolvedView"]>>
+  >({});
+  const [notebookReferenceFiles, setNotebookReferenceFiles] = useState<ViewerDocument[]>([]);
+  const notebookReferenceFilesRef = useRef<ViewerDocument[]>([]);
+  const notebookDataDrafts = useRef(new Map<string, QueryPlan>());
+  const notebookExportTasks = useRef(new Map<string, Set<string>>());
+  const notebookExportCancelled = useRef(new Set<string>());
   const [surface, setSurface] = useState<"files" | "sql" | "charts">("files");
-  const sqlWorkspaceActive = surface === "sql";
-  const chartActive = surface === "charts";
+  const sqlWorkspaceActive = runtimeActive && surface === "sql";
+  const chartActive = runtimeActive && surface === "charts";
   const nonFileWorkspace = surface !== "files";
   const [chartsOpened, setChartsOpened] = useState(false);
   const [sqlChartSources, setSqlChartSources] = useState<ChartSourceOption[]>([]);
@@ -1278,23 +1448,46 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
   const [relatedWorkOpen, setRelatedWorkOpen] = useState(true);
   const [filePickerOpen, setFilePickerOpen] = useState(false);
   const workspaceNavigationSequence = useRef(0);
-  const [chartSeed, setChartSeed] = useState<ChartSeed | null>(null);
+  const [chartSeed, setChartSeedState] = useState<ChartSeed | null>(null);
+  const chartSeedRef = useRef(chartSeed);
+  const setChartSeed = useCallback((next: ChartSeed | null) => {
+    chartSeedRef.current = next;
+    setChartSeedState(next);
+  }, []);
   const [chartCaptureStatus, setChartCaptureStatus] = useState<{
     busy: boolean;
     message: string;
   } | null>(null);
-  const capturingChart = useRef<{ id: string; cancelled: boolean } | null>(null);
+  const capturingChart = useRef<{
+    id: string;
+    cancelled: boolean;
+    source?: ChartLiveSource;
+  } | null>(null);
   const chartSequence = useRef(0);
-  const chartTransport = useMemo(() => createChartTransport(backend), [backend]);
+  const chartTransport = useMemo(() => {
+    const transport = createChartTransport(backend);
+    return {
+      ...transport,
+      releaseBlock: async (id: string) => {
+        await notebookLeaseBarrier.wait();
+        await transport.releaseBlock(id);
+      },
+      releaseResult: async (source: Parameters<typeof transport.releaseResult>[0]) => {
+        await notebookLeaseBarrier.wait();
+        await transport.releaseResult(source);
+      },
+    };
+  }, [backend, notebookLeaseBarrier]);
   const [backendState, setBackendState] = useState<BackendState>({ kind: "checking" });
   const [formatCatalog, setFormatCatalog] = useState<FormatDescriptor[]>([]);
   const [emptyActiveTab, setEmptyActiveTab] = useState<WorkspaceTab>("data");
-  const [documents, setDocuments] = useState<ViewerDocument[]>([]);
+  const [documents, setDocumentsState] = useState<ViewerDocument[]>([]);
   const [activeDocumentId, setActiveDocumentId] = useState<string | null>(null);
   const [openingCount, setOpeningCount] = useState(0);
   const [globalError, setGlobalError] = useState<OpenFileError | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTargetState | null>(null);
   const [appSettings, setAppSettings] = useState<AppSettings>(() => defaultAppSettings());
+  useEffect(() => subscribeAppSettings?.(setAppSettings), [subscribeAppSettings]);
   const [settingsWarning, setSettingsWarning] = useState<string | null>(null);
   const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
   const [copySettingsOpen, setCopySettingsOpen] = useState(false);
@@ -1309,7 +1502,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
     null,
   );
   const [csvProfileModes, setCsvProfileModes] = useState<Record<string, CsvProfileMode>>({});
-  const [queryStates, setQueryStates] = useState<Record<string, QueryUiState>>({});
+  const [queryStates, setQueryStatesState] = useState<Record<string, QueryUiState>>({});
   const [csvPreparationStates, setCsvPreparationStates] = useState<
     Record<string, CsvPreparationUiState>
   >({});
@@ -1321,9 +1514,17 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
   const [queryTempClearMessage, setQueryTempClearMessage] = useState<string | null>(null);
   const [csvCacheClearMessage, setCsvCacheClearMessage] = useState<string | null>(null);
   const documentsRef = useRef(documents);
-  documentsRef.current = documents;
   const queryStatesRef = useRef(queryStates);
-  queryStatesRef.current = queryStates;
+  const setDocuments = useCallback((update: SetStateAction<ViewerDocument[]>) => {
+    const next = typeof update === "function" ? update(documentsRef.current) : update;
+    documentsRef.current = next;
+    setDocumentsState(next);
+  }, []);
+  const setQueryStates = useCallback((update: SetStateAction<Record<string, QueryUiState>>) => {
+    const next = typeof update === "function" ? update(queryStatesRef.current) : update;
+    queryStatesRef.current = next;
+    setQueryStatesState(next);
+  }, []);
   const pathRequestSequence = useRef(0);
   const consumedPathRequestIds = useRef(new Set<string>());
   const pageRequests = useRef(new Map<string, number>());
@@ -1343,6 +1544,14 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
   const settingsButtonRef = useRef<HTMLButtonElement>(null);
   const csvProfileButtonRef = useRef<HTMLButtonElement>(null);
   const appSettingsRef = useRef(appSettings);
+  useEffect(() => {
+    if (runtimeActive) return;
+    setFilePickerOpen(false);
+    setSettingsDialogOpen(false);
+    setCopySettingsOpen(false);
+    setCsvProfileDialogDocumentId(null);
+    setNotebookViewReview(null);
+  }, [runtimeActive]);
   const settingsSavingRef = useRef(false);
   appSettingsRef.current = appSettings;
   const csvProfileRequests = useRef(new Map<string, number>());
@@ -1353,12 +1562,26 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
   const csvDefaultsHandled = useRef(new Set<string>());
   const queryRequests = useRef(new Map<string, number>());
   const findRequests = useRef(new Map<string, number>());
-  const querySequence = useRef(0);
   const executeDocumentQueryRef = useRef<
     (document: ViewerDocument, plan: QueryPlan, skipPreviousCancel?: boolean) => void
   >(() => undefined);
 
   const activeDocument = documents.find((document) => document.id === activeDocumentId) ?? null;
+  const notebookFileKey = JSON.stringify(
+    documents.map((document) => [
+      document.id,
+      document.documentId,
+      document.sessionId,
+      document.activeTab,
+      document.status,
+    ]),
+  );
+  const notebookQueryKey = JSON.stringify(
+    Object.entries(queryStates).map(([id, query]) => [id, query.draftPlan, query.committedPlan]),
+  );
+  useEffect(() => {
+    notebookChanged();
+  }, [notebookFileKey, notebookQueryKey, surface, activeDocumentId, notebookChanged]);
   const activeSource =
     activeDocument?.status === "ready" && activeDocument.documentId && activeDocument.sessionId
       ? { documentId: activeDocument.documentId, sessionId: activeDocument.sessionId }
@@ -1380,7 +1603,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
   const hasRelatedWork = Boolean(relatedQueries.length || linkedCharts.length);
   const chartSources = useMemo(
     () => [
-      ...documents.flatMap((document): ChartSourceOption[] =>
+      ...[...documents, ...notebookReferenceFiles].flatMap((document): ChartSourceOption[] =>
         document.status === "ready" && document.documentId && document.sessionId && document.summary
           ? [
               {
@@ -1399,7 +1622,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
       ),
       ...sqlChartSources,
     ],
-    [documents, sqlChartSources],
+    [documents, notebookReferenceFiles, sqlChartSources],
   );
   const summary = activeDocument?.summary ?? null;
   const page = activeDocument?.page ?? null;
@@ -1421,11 +1644,12 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
 
   const updateDocument = useCallback(
     (id: string, update: (document: ViewerDocument) => ViewerDocument) => {
+      if (runtimeDisposed.current) return;
       setDocuments((current) =>
         current.map((document) => (document.id === id ? update(document) : document)),
       );
     },
-    [],
+    [setDocuments],
   );
 
   function applyDocumentOrder(nextIds: readonly string[]): void {
@@ -1457,7 +1681,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
       ),
     );
     window.requestAnimationFrame(() =>
-      document.getElementById(`document-tab-${documentId}`)?.focus(),
+      document.getElementById(domId(`document-tab-${documentId}`))?.focus(),
     );
   }
 
@@ -1672,7 +1896,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
       }
       return next;
     });
-  }, [documents]);
+  }, [documents, setQueryStates]);
 
   function nextRequest(counter: React.MutableRefObject<Map<string, number>>, id: string): number {
     const next = (counter.current.get(id) ?? 0) + 1;
@@ -1835,6 +2059,11 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
 
   const applyOpenResponse = useCallback(
     (response: OpenDataResponse, request: OpenDataRequest) => {
+      if (runtimeDisposed.current) {
+        for (const opened of response.opened)
+          void backend.closeDataFile(opened.documentId, opened.sessionId).catch(() => {});
+        return;
+      }
       if (response.requestId !== request.requestId || response.origin !== request.origin) {
         throw new DataViewerError(
           "InvalidResponse",
@@ -1974,13 +2203,15 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
           );
       }
     },
-    [cleanupOpenedFile, finishPendingClose, resolveDeferredOpened],
+    [backend, cleanupOpenedFile, finishPendingClose, resolveDeferredOpened, setDocuments],
   );
 
   const openPaths = useCallback(
     async (request: OpenDataRequest) => {
+      if (runtimeDisposed.current) return;
       if (consumedPathRequestIds.current.has(request.requestId)) return;
       consumedPathRequestIds.current.add(request.requestId);
+      activeOpenRequests.current.add(request.requestId);
       if (request.paths.length > 0) {
         const placeholders = request.paths.map<ViewerDocument>((path, itemIndex) => ({
           id: `pending:${request.requestId}:${itemIndex}`,
@@ -2041,12 +2272,13 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
           setGlobalError(nextError);
         }
       } finally {
+        activeOpenRequests.current.delete(request.requestId);
         if (!cancelledOpeningRequestIds.current.delete(request.requestId)) {
           setOpeningCount((count) => Math.max(0, count - 1));
         }
       }
     },
-    [applyOpenResponse, backend, finishPendingClose, resolveDeferredOpened],
+    [applyOpenResponse, backend, finishPendingClose, resolveDeferredOpened, setDocuments],
   );
 
   useEffect(() => {
@@ -2107,7 +2339,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
           setDropTarget(null);
           if (shouldOpen) {
             void openPaths({
-              requestId: `frontend-dragDrop-${++pathRequestSequence.current}`,
+              requestId: `frontend-dragDrop-${runtimeId}-${++pathRequestSequence.current}`,
               origin: "dragDrop",
               paths: event.paths,
             });
@@ -2127,7 +2359,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
       active = false;
       unlisten?.();
     };
-  }, [dragDropAdapter, openPaths]);
+  }, [dragDropAdapter, openPaths, runtimeId]);
 
   useEffect(() => {
     if (!dropTarget) return;
@@ -2139,8 +2371,9 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
   }, [dropTarget]);
 
   async function openFile() {
-    const requestId = `frontend-dialog-${++pathRequestSequence.current}`;
+    const requestId = `frontend-dialog-${runtimeId}-${++pathRequestSequence.current}`;
     const request: OpenDataRequest = { requestId, origin: "dialog", paths: [] };
+    activeOpenRequests.current.add(requestId);
     setOpeningCount((count) => count + 1);
     setGlobalError(null);
     try {
@@ -2162,6 +2395,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
     } catch (error) {
       setGlobalError(toOpenFileError(error));
     } finally {
+      activeOpenRequests.current.delete(requestId);
       setOpeningCount((count) => Math.max(0, count - 1));
     }
   }
@@ -2466,7 +2700,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
   async function validateCsvProfile(documentId: string, request: CsvProfileRequest) {
     const state = csvProfiles[documentId];
     if (!state || request.sessionId !== state.identity.sessionId) return;
-    const taskId = `frontend-csv-validation-${Date.now()}-${++pathRequestSequence.current}`;
+    const taskId = `csv-validation-${crypto.randomUUID()}`;
     const token = (csvValidationPolls.current.get(documentId) ?? 0) + 1;
     csvValidationPolls.current.set(documentId, token);
     try {
@@ -2827,9 +3061,10 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
           }
         });
     }
-  }, [backend, documents, settingsLoaded, updateDocument]);
+  }, [backend, documents, settingsLoaded, updateDocument, setQueryStates]);
 
   function updateQueryState(documentId: string, update: (state: QueryUiState) => QueryUiState) {
+    if (runtimeDisposed.current) return;
     setQueryStates((current) =>
       current[documentId] ? { ...current, [documentId]: update(current[documentId]) } : current,
     );
@@ -2916,9 +3151,10 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
           page: response.page,
           error: current.error?.code === "QueryPlanAdjusted" ? current.error : null,
         }));
+        const notebookDraft = notebookDataDrafts.current.get(document.id);
         updateQueryState(document.id, (current) => ({
           ...current,
-          draftPlan: plan,
+          draftPlan: notebookDraft ?? plan,
           committedPlan: plan,
           queryId,
           pendingQueryId: null,
@@ -2932,6 +3168,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
           findTarget: null,
           distinct: {},
         }));
+        notebookDataDrafts.current.delete(document.id);
       } catch (error) {
         if (!queryResponseIsCurrent(document.id, token, identity)) return;
         const normalized = toOpenFileError(error);
@@ -2983,8 +3220,8 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
         .cancelQuery(current.documentId, current.sessionId, current.pendingQueryId, current.taskId)
         .catch(() => undefined);
     }
-    const queryId = `frontend-query-${Date.now()}-${++querySequence.current}`;
-    const taskId = `frontend-query-task-${Date.now()}-${querySequence.current}`;
+    const queryId = `query-${crypto.randomUUID()}`;
+    const taskId = `query-task-${crypto.randomUUID()}`;
     const token = nextRequest(queryRequests, document.id);
     updateQueryState(document.id, (state) => ({
       ...state,
@@ -3361,7 +3598,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
     if (activeDocument)
       updateDocument(activeDocument.id, (document) => ({ ...document, activeTab: nextTab }));
     else setEmptyActiveTab(nextTab);
-    document.getElementById(`tab-${nextTab}`)?.focus();
+    document.getElementById(domId(`tab-${nextTab}`))?.focus();
   }
 
   const closeDocument = useCallback(
@@ -3431,12 +3668,21 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
         setActiveDocumentId(remaining[Math.min(index, remaining.length - 1)]?.id ?? null);
       }
       if (closing.documentId && closing.sessionId) {
+        notebookAdapter.current?.retireFile(closing.documentId, closing.sessionId);
         const cleanup = backend.closeDataFile(closing.documentId, closing.sessionId);
         registerPathClose(closing.path, cleanup);
         void cleanup.catch((error) => setGlobalError(toOpenFileError(error)));
       }
     },
-    [activeDocumentId, backend, clearCsvPreparationTask, registerPathClose, resolveDeferredOpened],
+    [
+      activeDocumentId,
+      backend,
+      clearCsvPreparationTask,
+      registerPathClose,
+      resolveDeferredOpened,
+      setDocuments,
+      setQueryStates,
+    ],
   );
 
   const switchDocument = useCallback(
@@ -3454,6 +3700,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
 
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (!runtimeActive) return;
       if (nonFileWorkspace || filePickerOpen) return;
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
       if (event.key === "Tab") {
@@ -3466,28 +3713,36 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeDocumentId, closeDocument, switchDocument, nonFileWorkspace, filePickerOpen]);
+  }, [
+    activeDocumentId,
+    closeDocument,
+    switchDocument,
+    nonFileWorkspace,
+    filePickerOpen,
+    runtimeActive,
+  ]);
 
   useEffect(() => {
+    if (!runtimeActive) return;
     document.title = nonFileWorkspace
       ? `${sqlWorkspaceActive ? "SQL" : "Charts"} - Data Viewer`
       : summary
         ? `${summary.fileName} - Data Viewer`
         : "Data Viewer";
     if (nonFileWorkspace) return;
-    const activeTabElement = document.getElementById(`document-tab-${activeDocumentId}`);
+    const activeTabElement = document.getElementById(domId(`document-tab-${activeDocumentId}`));
     activeTabElement?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [activeDocumentId, nonFileWorkspace, sqlWorkspaceActive, summary]);
+  }, [activeDocumentId, nonFileWorkspace, sqlWorkspaceActive, summary, runtimeActive, domId]);
 
   useEffect(() => {
-    if (!focusAfterClose.current) return;
+    if (!runtimeActive || !focusAfterClose.current) return;
     focusAfterClose.current = false;
     window.requestAnimationFrame(() => {
-      const nextTab = document.getElementById(`document-tab-${activeDocumentId}`);
+      const nextTab = document.getElementById(domId(`document-tab-${activeDocumentId}`));
       if (nextTab instanceof HTMLElement) nextTab.focus();
       else openButtonRef.current?.focus();
     });
-  }, [activeDocumentId, documents.length]);
+  }, [activeDocumentId, documents.length, runtimeActive, domId]);
 
   function handleDocumentTabKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey) {
@@ -3507,7 +3762,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
     event.preventDefault();
     const target = documents[next];
     setActiveDocumentId(target.id);
-    document.getElementById(`document-tab-${target.id}`)?.focus();
+    document.getElementById(domId(`document-tab-${target.id}`))?.focus();
   }
 
   async function applySettings(nextSettings: AppSettings, source: "app" | "copy" | "preset") {
@@ -3663,13 +3918,65 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
   }
 
   function openDataSource(source: SqlSourceIdentity) {
-    const document = documents.find(
+    const document = [...documents, ...notebookReferenceFiles].find(
       (file) =>
         file.status === "ready" &&
         file.documentId === source.documentId &&
         file.sessionId === source.sessionId,
     );
     if (!document) return;
+    if (
+      !documents.some(
+        (file) => file.documentId === source.documentId && file.sessionId === source.sessionId,
+      )
+    ) {
+      if (documents.some((file) => file.id === document.id)) {
+        setGlobalError(
+          toOpenFileError(
+            new Error(
+              "A different version of this file is already open. Inspect this version in Source reference.",
+            ),
+          ),
+        );
+        return;
+      }
+      if (documents.length >= 64) {
+        setGlobalError(
+          toOpenFileError(new Error("Close a data file before opening another source in Data.")),
+        );
+        return;
+      }
+      void backend
+        .readPage({
+          documentId: source.documentId,
+          sessionId: source.sessionId,
+          offset: 0,
+          limit: 256,
+        })
+        .then((page) => {
+          if (
+            !notebookReferenceFilesRef.current.some(
+              (file) =>
+                file.documentId === source.documentId && file.sessionId === source.sessionId,
+            )
+          )
+            return;
+          const next = { ...document, page };
+          if (!documentsRef.current.some((file) => file.id === next.id)) {
+            documentsRef.current = [...documentsRef.current, next];
+            setDocuments(documentsRef.current);
+          }
+          notebookReferenceFilesRef.current = notebookReferenceFilesRef.current.filter(
+            (file) => file.documentId !== source.documentId || file.sessionId !== source.sessionId,
+          );
+          setNotebookReferenceFiles(notebookReferenceFilesRef.current);
+          setActiveDocumentId(next.id);
+          setSurface("files");
+          notebookChanged();
+        })
+        .catch((error) => setGlobalError(toOpenFileError(error)));
+      return;
+    }
     setActiveDocumentId(document.id);
     setSurface("files");
   }
@@ -3712,11 +4019,11 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
       return (
         <SqlSourceDeck
           source={source}
-          active={active}
+          active={runtimeActive && active}
           renderSource={(retained, visible) => renderSqlSourceData(retained, visible, sqlTabId)}
         />
       );
-    const document = documents.find(
+    const document = [...documents, ...notebookReferenceFiles].find(
       (file) =>
         file.status === "ready" &&
         file.documentId === source.documentId &&
@@ -3730,7 +4037,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
     );
     return (
       <WorkspaceReference
-        active={active}
+        active={runtimeActive && active}
         key={JSON.stringify([
           source.documentId,
           source.sessionId,
@@ -3770,7 +4077,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
   }
 
   function renderSqlSourceData(source: SqlSourceIdentity, active: boolean, sqlTabId: string) {
-    const document = documents.find(
+    const document = [...documents, ...notebookReferenceFiles].find(
       (file) =>
         file.status === "ready" &&
         file.documentId === source.documentId &&
@@ -3783,7 +4090,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
         summary={document.summary}
         backend={backend}
         settings={appSettings}
-        active={active}
+        active={runtimeActive && active}
         blocked={isCsvDataInteractionBlocked(
           source.documentId,
           document.summary,
@@ -3837,7 +4144,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
         );
       return (
         <WorkspaceReference
-          active={active}
+          active={runtimeActive && active}
           key={JSON.stringify([binding.block.blockId, chartColumnIds])}
           name={binding.block.name}
           kind="selection"
@@ -3873,7 +4180,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
     const sqlApi = backend.sqlWorkspace;
     return (
       <WorkspaceReference
-        active={active}
+        active={runtimeActive && active}
         key={JSON.stringify([source.runId, source.resultId, source.viewId, chartColumnIds])}
         name={resolved.name}
         kind="sql"
@@ -3961,8 +4268,27 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
       });
       return;
     }
-    const id = `chart-block-${++chartSequence.current}`;
-    const capture = { id, cancelled: false };
+    const id = `chart-block-${crypto.randomUUID()}`;
+    const sqlSelection =
+      source.kind === "sql"
+        ? notebookSql.current
+            ?.capture()
+            .tabs.find(
+              (tab) =>
+                tab.state.result?.status.runId === source.runId &&
+                tab.state.result.status.resultId === source.resultId,
+            )?.state
+        : undefined;
+    if (sqlSelection?.result) notebookAdapter.current?.observeResult(sqlSelection.result);
+    const selectionPlan =
+      source.kind === "file"
+        ? (Object.values(queryStatesRef.current).find(
+            (query) =>
+              query.documentId === source.documentId && query.sessionId === source.sessionId,
+          )?.committedPlan ?? null)
+        : (sqlSelection?.committedPlan ?? null);
+    const capturedSelectionPlan = selectionPlan ? structuredClone(selectionPlan) : null;
+    const capture = { id, cancelled: false, source };
     capturingChart.current = capture;
     setChartCaptureStatus({
       busy: true,
@@ -3970,6 +4296,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
     });
     try {
       await chartTransport.capture({ requestId: id, source, selection });
+      notebookAdapter.current?.recordBlockOrigin(id, source, selection, capturedSelectionPlan);
       if (capture.cancelled) {
         await chartTransport.releaseBlock(id);
         return;
@@ -3997,8 +4324,850 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
     }
   }
 
+  function notebookFiles(): NotebookLiveFile[] {
+    return documentsRef.current.flatMap((document) =>
+      document.status === "ready" && document.documentId && document.sessionId && document.summary
+        ? [
+            {
+              id: document.id,
+              documentId: document.documentId,
+              sessionId: document.sessionId,
+              summary: document.summary,
+              activeTab: document.activeTab,
+              profile: notebookCsvProfiles.current.get(
+                JSON.stringify([document.documentId, document.sessionId]),
+              ),
+              draftPlan: queryStatesRef.current[document.id]?.draftPlan,
+              committedPlan: queryStatesRef.current[document.id]?.committedPlan,
+              grid: notebookGridViews.current[document.id],
+              unresolvedView: notebookUnresolvedViews.current[document.id],
+            },
+          ]
+        : [],
+    );
+  }
+  for (const file of notebookFiles())
+    if (
+      file.summary.sessionId === file.sessionId &&
+      ["csv", "parquet", "oesHdf5", "oefH5"].includes(file.summary.format)
+    ) {
+      if (file.summary.format === "csv")
+        notebookCsvSources.current.add(JSON.stringify([file.documentId, file.sessionId]));
+      notebookAdapter.current.observeFile(file);
+    }
+  for (const file of notebookReferenceFiles)
+    if (file.documentId && file.sessionId && file.summary) {
+      if (file.summary.format === "csv")
+        notebookCsvSources.current.add(JSON.stringify([file.documentId, file.sessionId]));
+      notebookAdapter.current.observeFile({
+        id: file.id,
+        documentId: file.documentId,
+        sessionId: file.sessionId,
+        summary: file.summary,
+        activeTab: file.activeTab,
+      });
+    }
+  notebookProfileReader.current = (documentId, sessionId) => {
+    const token = JSON.stringify([documentId, sessionId]);
+    const cached = notebookCsvProfiles.current.get(token);
+    if (cached) return Promise.resolve({ documentId, sessionId, profile: cached });
+    const previous = notebookCsvPending.current.get(token);
+    if (previous) return previous;
+    const pending = Promise.resolve()
+      .then(() => rawBackend.getCsvProfile(documentId, sessionId))
+      .then((response) => {
+        if (!response || response.documentId !== documentId || response.sessionId !== sessionId)
+          throw new Error("CSV settings belong to a different source generation.");
+        notebookCsvProfiles.current.set(token, response.profile);
+        notebookAdapter.current?.provideCsvProfile(documentId, sessionId, response.profile);
+        notebookChanged();
+        return response;
+      })
+      .finally(() => {
+        notebookCsvPending.current.delete(token);
+      });
+    notebookCsvPending.current.set(token, pending);
+    return pending;
+  };
+  notebookFetchProfile.current = async (documentId, sessionId) => {
+    if (notebookCsvSources.current.has(JSON.stringify([documentId, sessionId])))
+      await notebookProfileReader.current(documentId, sessionId);
+  };
+  const notebookPreparationKey = JSON.stringify(
+    Object.entries(csvPreparationStates).map(([id, state]) => [id, state.status?.state]),
+  );
+  useEffect(() => {
+    for (const file of notebookFiles())
+      if (file.summary.format === "csv" && csvPreparationStates[file.id]?.status?.state === "ready")
+        void notebookFetchProfile.current(file.documentId, file.sessionId).catch(() => {});
+    // Session metadata is cached independently from the editable CSV profile dialog.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notebookFileKey, notebookPreparationKey]);
+  function captureNotebook() {
+    if (documentsRef.current.some((document) => document.status === "loading"))
+      throw new Error("Finish opening files before saving the notebook.");
+    if (documentsRef.current.some((document) => document.isConfiguringCsv))
+      throw new Error("Finish applying CSV settings before saving the notebook.");
+    if (backend.sqlWorkspace && !notebookSql.current)
+      throw new Error("The SQL workspace is loading. Try saving when it is ready.");
+    if (chartsOpened && !notebookCharts.current)
+      throw new Error("Charts are loading. Try saving when they are ready.");
+    const sql = notebookSql.current?.capture(),
+      charts = notebookCharts.current?.capture();
+    const adapter = notebookAdapter.current!;
+    const captured = adapter.capture({
+      files: notebookFiles(),
+      openFileIds: documentsRef.current.map((document) => document.id),
+      sql,
+      charts,
+      surface,
+      activeFile: activeDocumentId,
+    });
+    const pendingSources: ChartLiveSource[] = [
+      ...(charts?.pendingResults ?? []),
+      ...(capturingChart.current?.source ? [capturingChart.current.source] : []),
+      ...(chartSeed?.block?.origin ? [chartSeed.block.origin] : []),
+      ...(chartSeed?.fileSelection && chartSeed.sourceId?.startsWith("file:")
+        ? [
+            {
+              kind: "file" as const,
+              documentId: chartSeed.sourceId.slice(5),
+              sessionId: chartSeed.fileSelection.sessionId,
+            },
+          ]
+        : []),
+    ];
+    adapter.prune(
+      captured.workspace,
+      pendingSources,
+      sql?.tabs.flatMap((tab) =>
+        tab.state.pendingExecution ? [tab.state.pendingExecution.tables] : [],
+      ) ?? [],
+    );
+    notebookSql.current?.pruneHistory?.(adapter.metadataResultIds());
+    const sourceKeys = adapter.metadataSourceKeys();
+    const retainedReferences = notebookReferenceFilesRef.current.filter((file) =>
+      sourceKeys.has(JSON.stringify([file.documentId, file.sessionId])),
+    );
+    if (retainedReferences.length !== notebookReferenceFilesRef.current.length) {
+      const removed = notebookReferenceFilesRef.current.filter(
+        (file) => !retainedReferences.includes(file),
+      );
+      notebookReferenceFilesRef.current = retainedReferences;
+      setNotebookReferenceFiles(retainedReferences);
+      for (const file of removed)
+        if (file.documentId && file.sessionId)
+          void backend.closeDataFile(file.documentId, file.sessionId).catch(() => {});
+    }
+    for (const token of notebookCsvProfiles.current.keys())
+      if (!sourceKeys.has(token)) notebookCsvProfiles.current.delete(token);
+    for (const token of notebookCsvSources.current)
+      if (!sourceKeys.has(token)) notebookCsvSources.current.delete(token);
+    return captured;
+  }
+  async function clearNotebook(replacing = false) {
+    const pendingSeed = chartSeedRef.current?.block;
+    const seedAccepted =
+      pendingSeed &&
+      notebookCharts.current
+        ?.capture()
+        .sheets.some((sheet) =>
+          sheet.cards.some(
+            (card) =>
+              card.binding?.kind === "block" && card.binding.block.blockId === pendingSeed.blockId,
+          ),
+        );
+    const seedCleanup =
+      pendingSeed && !seedAccepted
+        ? chartTransport.releaseBlock(pendingSeed.blockId)
+        : Promise.resolve();
+    const chartCleanup = notebookCharts.current?.dispose?.() ?? Promise.resolve();
+    notebookSql.current?.retire?.();
+    const capture = capturingChart.current;
+    if (capture) {
+      capture.cancelled = true;
+      void chartTransport.cancel(capture.id).catch(() => {});
+    }
+    const previous = [...documentsRef.current, ...notebookReferenceFilesRef.current];
+    for (const document of previous) {
+      clearCsvPreparationTask(document.id);
+      pageRequests.current.set(document.id, (pageRequests.current.get(document.id) ?? 0) + 1);
+      statusRequests.current.set(document.id, (statusRequests.current.get(document.id) ?? 0) + 1);
+      pollRequests.current.set(document.id, (pollRequests.current.get(document.id) ?? 0) + 1);
+      queryRequests.current.set(document.id, (queryRequests.current.get(document.id) ?? 0) + 1);
+      if (document.openRequestId) {
+        closedPendingIds.current.add(document.id);
+        void Promise.resolve()
+          .then(() => backend.cancelOpenRequest(document.openRequestId!))
+          .catch(() => {});
+      }
+    }
+    documentsRef.current = [];
+    queryStatesRef.current = {};
+    setDocuments([]);
+    setActiveDocumentId(null);
+    setQueryStates({});
+    setCsvProfiles({});
+    setCsvProfileModes({});
+    setCsvPreparationStates({});
+    setChartSeed(null);
+    setSqlChartSources([]);
+    setRelatedCharts([]);
+    setSqlNavigation(null);
+    setChartNavigation(null);
+    setGlobalError(null);
+    setOpeningCount(0);
+    setSurface("files");
+    notebookSql.current = null;
+    notebookCharts.current = null;
+    notebookGridViews.current = {};
+    notebookDataDrafts.current.clear();
+    notebookUnresolvedViews.current = {};
+    setNotebookViewReview(null);
+    setNotebookDataEpochs({});
+    notebookReferenceFilesRef.current = [];
+    setNotebookReferenceFiles([]);
+    if (!replacing) notebookAdapter.current = new NotebookRuntimeAdapter();
+    setNotebookInitial(null);
+    setChartsOpened(false);
+    setNotebookEpoch((epoch) => epoch + 1);
+    await Promise.all([
+      seedCleanup,
+      chartCleanup,
+      ...previous
+        .filter((document) => document.documentId && document.sessionId)
+        .map((document) =>
+          Promise.resolve()
+            .then(() => backend.closeDataFile(document.documentId!, document.sessionId!))
+            .catch(() => {}),
+        ),
+    ]);
+    notebookChanged();
+  }
+  function prepareRestoreNotebook(opened: NotebookOpenResponse) {
+    const adapter = new NotebookRuntimeAdapter(opened);
+    const initial = restoreNotebookStates(opened);
+    const gridViews: Record<string, NotebookGridView> = {};
+    const unresolvedViews: Record<string, NonNullable<NotebookDataState["unresolvedView"]>> = {};
+    const csvDefaultFiles: string[] = [];
+    const drafts = new Map<string, QueryPlan>();
+    const queries: { document: ViewerDocument; plan: QueryPlan }[] = [];
+    const next: ViewerDocument[] = opened.workspace.state.data.map((data) => {
+      const source = opened.workspace.sources.find((item) => item.id === data.sourceId);
+      if (!source) throw new Error("The notebook data view references a missing source.");
+      const imported = opened.sources.find((item) => item.sourceId === source.id);
+      const runtime = opened.runtime.sources.find((item) => item.sourceId === source.id);
+      const ready = imported?.state === "ready" && imported.summary && imported.page && runtime;
+      if (source.csv) csvDefaultFiles.push(data.fileId);
+      const view = data.view;
+      if (data.unresolvedView) unresolvedViews[data.fileId] = data.unresolvedView;
+      gridViews[data.fileId] = remapGrid(
+        view.grid,
+        source.columns.map((column) => column.id),
+        runtime?.columnIds ?? source.columns.map((column) => column.id),
+      );
+      return {
+        id: data.fileId,
+        documentId: runtime?.documentId ?? null,
+        sessionId: runtime?.sessionId ?? null,
+        openRequestId: null,
+        path: imported?.summary?.path ?? source.path ?? source.label,
+        label: source.label,
+        status: ready ? "ready" : "error",
+        summary: imported?.summary ?? null,
+        page: imported?.page ?? null,
+        activeTab: data.activeTab,
+        isPageLoading: false,
+        isConfiguringCsv: false,
+        isCancellingCsv: false,
+        error: ready
+          ? null
+          : {
+              code: "NotebookSourceUnavailable",
+              message: `${source.label}: ${imported?.state === "changed" ? "the file has changed since this notebook was saved" : imported?.state === "schemaChanged" ? "the file's columns have changed" : "the source file could not be found"}. Use Locate file to reconnect it. Any results included in the notebook remain available.`,
+              retry: { kind: "open" },
+            },
+      };
+    });
+    const referenceFiles = opened.runtime.sources.flatMap((runtime) => {
+      if (
+        next.some(
+          (file) => file.documentId === runtime.documentId && file.sessionId === runtime.sessionId,
+        )
+      )
+        return [];
+      const source = opened.workspace.sources.find((item) => item.id === runtime.sourceId);
+      const imported = opened.sources.find((item) => item.sourceId === runtime.sourceId);
+      return source && imported?.summary && imported.state === "ready"
+        ? [
+            {
+              id: source.fileId,
+              documentId: runtime.documentId,
+              sessionId: runtime.sessionId,
+              summary: imported.summary,
+              page: null,
+              path: imported.summary.path,
+              label: source.label,
+              openRequestId: null,
+              status: "ready" as const,
+              activeTab: "data" as const,
+              isPageLoading: false,
+              isConfiguringCsv: false,
+              isCancellingCsv: false,
+              error: null,
+            },
+          ]
+        : [];
+    });
+    const queryRestore: Record<string, QueryUiState> = {};
+    for (const document of next) {
+      const data = opened.workspace.state.data.find((item) => item.fileId === document.id)!;
+      const source = opened.workspace.sources.find((item) => item.id === data.sourceId)!;
+      const runtime = opened.runtime.sources.find((item) => item.sourceId === source.id);
+      if (!runtime || !document.summary) continue;
+      const from = source.columns.map((column) => column.id),
+        to = runtime.columnIds;
+      const committed = remapPlan(data.view.committedPlan, from, to);
+      queryRestore[document.id] = {
+        ...createQueryUiState(runtime.documentId, runtime.sessionId),
+        draftPlan: remapPlan(data.view.draftPlan, from, to),
+        committedPlan: committed,
+      };
+      if (
+        committed.filters.length ||
+        committed.sort.length ||
+        committed.search ||
+        committed.projection.length
+      ) {
+        drafts.set(document.id, remapPlan(data.view.draftPlan, from, to));
+        queries.push({ document, plan: committed });
+      }
+    }
+    const activeFile = opened.workspace.state.active.fileId ?? next[0]?.id ?? null;
+    const restoredSurface =
+      opened.workspace.state.active.workspace === "data"
+        ? "files"
+        : opened.workspace.state.active.workspace;
+    return async () => {
+      // All transformations above completed before native commit. Cleanup is
+      // best effort; publish only the already prepared state in this task.
+      const cleanup = clearNotebook(true).catch(() => {});
+      notebookAdapter.current = adapter;
+      notebookGridViews.current = gridViews;
+      notebookUnresolvedViews.current = unresolvedViews;
+      notebookDataDrafts.current = drafts;
+      csvDefaultFiles.forEach((id) => csvDefaultsHandled.current.add(id));
+      documentsRef.current = next;
+      setDocuments(next);
+      setActiveDocumentId(activeFile);
+      notebookReferenceFilesRef.current = referenceFiles;
+      setNotebookReferenceFiles(referenceFiles);
+      setNotebookInitial(initial);
+      setChartsOpened(initial.charts.sheets.length > 0);
+      setSurface(restoredSurface);
+      queryStatesRef.current = queryRestore;
+      setQueryStates(queryRestore);
+      setNotebookEpoch((epoch) => epoch + 1);
+      notebookChanged();
+      for (const query of queries)
+        window.setTimeout(() => executeDocumentQueryRef.current(query.document, query.plan), 0);
+      await cleanup;
+    };
+  }
+  async function restoreNotebook(opened: NotebookOpenResponse) {
+    await prepareRestoreNotebook(opened)();
+  }
+  async function relinkNotebook(previousSourceId: string, response: NotebookRelinkResponse) {
+    const runtime = response.runtime;
+    if (
+      !runtime ||
+      response.opened.state !== "ready" ||
+      !response.opened.summary ||
+      !response.opened.page
+    )
+      return;
+    const captured = captureNotebook();
+    const source = captured.workspace.sources.find((item) => item.id === previousSourceId);
+    if (!source) return;
+    const oldRuntime = captured.runtime.sources.find((item) => item.sourceId === source.id);
+    const currentData = captured.workspace.state.data.find((data) => data.sourceId === source.id);
+    const currentDocument = documentsRef.current.find(
+      (document) =>
+        document.id === currentData?.fileId ||
+        (oldRuntime &&
+          document.documentId === oldRuntime.documentId &&
+          document.sessionId === oldRuntime.sessionId),
+    );
+    if (currentDocument) {
+      queryRequests.current.set(
+        currentDocument.id,
+        (queryRequests.current.get(currentDocument.id) ?? 0) + 1,
+      );
+      pageRequests.current.set(
+        currentDocument.id,
+        (pageRequests.current.get(currentDocument.id) ?? 0) + 1,
+      );
+      const document: ViewerDocument = {
+        ...currentDocument,
+        path: response.opened.summary.path,
+        documentId: runtime.documentId,
+        sessionId: runtime.sessionId,
+        summary: response.opened.summary,
+        page: response.opened.page,
+        status: "ready",
+        error: null,
+      };
+      documentsRef.current = documentsRef.current.map((item) =>
+        item.id === currentDocument.id ? document : item,
+      );
+      setDocuments(documentsRef.current);
+    } else {
+      const linked: ViewerDocument = {
+        id: response.source.fileId,
+        path: response.opened.summary.path,
+        label: response.source.label,
+        documentId: runtime.documentId,
+        sessionId: runtime.sessionId,
+        summary: response.opened.summary,
+        page: null,
+        status: "ready",
+        activeTab: "data",
+        error: null,
+        openRequestId: null,
+        isPageLoading: false,
+        isConfiguringCsv: false,
+        isCancellingCsv: false,
+      };
+      notebookReferenceFilesRef.current = [
+        ...notebookReferenceFilesRef.current.filter(
+          (file) =>
+            file.documentId !== oldRuntime?.documentId || file.sessionId !== oldRuntime?.sessionId,
+        ),
+        linked,
+      ];
+      setNotebookReferenceFiles(notebookReferenceFilesRef.current);
+    }
+    // A full semantic remap preserves editor drafts, aliases and every card's persistent ID.
+    const sqlRuntime = notebookSql.current?.capture();
+    const chartRuntime = notebookCharts.current?.capture();
+    const previousAdapter = notebookAdapter.current!;
+    const currentResults = (sqlRuntime?.history ?? []).flatMap((result) => {
+      const mapping = captured.runtime.results.find(
+        (item) =>
+          item.runId === result.status.runId && item.runtimeResultId === result.status.resultId,
+      );
+      return mapping
+        ? [
+            {
+              resultId: mapping.resultId,
+              status: result.status,
+              summary: result.summary,
+              page: result.page,
+            },
+          ]
+        : [];
+    });
+    const changedId = source.id !== response.source.id;
+    const notebookWorkspace = captured.workspace;
+    if (changedId) {
+      notebookWorkspace.state.data = notebookWorkspace.state.data.map((item) => {
+        if (item.sourceId !== source.id) return item;
+        const mapping = suggestViewMapping(item.view, source.columns, response.source.columns);
+        const resolved = Object.values(mapping).every(Boolean);
+        const view = resolved
+          ? applyViewMapping(item.view, mapping, response.source.columns)
+          : {
+              draftPlan: EMPTY_QUERY_PLAN,
+              committedPlan: EMPTY_QUERY_PLAN,
+              grid: { order: [], hidden: [], widths: {} },
+            };
+        const unresolvedView =
+          item.unresolvedView ??
+          (!resolved
+            ? {
+                sourceId: source.id,
+                view: item.view,
+                reason:
+                  "The source schema changed. Saved filters, sorting and column layout need review.",
+              }
+            : undefined);
+        return {
+          ...item,
+          sourceId: response.source.id,
+          view,
+          ...(unresolvedView ? { unresolvedView } : {}),
+        };
+      });
+      notebookWorkspace.state.sql = notebookWorkspace.state.sql.map((tab) => ({
+        ...tab,
+        bindings: tab.bindings.map((binding) =>
+          binding.sourceId === source.id ? { ...binding, sourceId: response.source.id } : binding,
+        ),
+      }));
+      notebookWorkspace.state.charts = notebookWorkspace.state.charts.map((sheet) => ({
+        ...sheet,
+        cards: sheet.cards.map((card) =>
+          card.binding?.kind === "file" && card.binding.sourceId === source.id
+            ? {
+                ...card,
+                binding: { ...card.binding, sourceId: response.source.id },
+                view: null,
+                semanticDetail: undefined,
+                plotDomain: undefined,
+              }
+            : card,
+        ),
+      }));
+    }
+    const pseudo: NotebookOpenResponse = {
+      stageId: "relink",
+      workspace: {
+        ...notebookWorkspace,
+        sources: changedId
+          ? [...notebookWorkspace.sources, response.source]
+          : notebookWorkspace.sources.map((item) =>
+              item.id === source.id ? response.source : item,
+            ),
+      },
+      runtime: {
+        ...captured.runtime,
+        sources: [
+          ...captured.runtime.sources.filter((item) => item.sourceId !== source.id),
+          runtime,
+        ],
+      },
+      sources: captured.workspace.sources.map((item) => {
+        if (item.id === source.id) return response.opened;
+        const mapped = captured.runtime.sources.find((entry) => entry.sourceId === item.id);
+        const document = documentsRef.current.find(
+          (entry) =>
+            entry.documentId === mapped?.documentId && entry.sessionId === mapped?.sessionId,
+        );
+        return {
+          sourceId: item.id,
+          state: document ? ("ready" as const) : ("missing" as const),
+          summary: document?.summary ?? null,
+          page: document?.page ?? null,
+          table: null,
+        };
+      }),
+      results: currentResults,
+      diagnostics: response.diagnostics,
+      target: { path: "", fingerprint: { bytes: "0", modifiedNs: null, sha256: "" } },
+    };
+    const relinkedState = restoreNotebookStates(pseudo);
+    const liveTabIds = new Map(
+      (sqlRuntime?.tabs ?? []).map((tab) => [previousAdapter.stable("tab", tab.id), tab.id]),
+    );
+    relinkedState.sql.tabs = relinkedState.sql.tabs.map((tab) => ({
+      ...tab,
+      id: liveTabIds.get(tab.id) ?? tab.id,
+    }));
+    relinkedState.sql.activeId =
+      liveTabIds.get(relinkedState.sql.activeId) ?? relinkedState.sql.activeId;
+    const liveSheetIds = new Map(
+      (chartRuntime?.sheets ?? []).map((sheet) => [
+        previousAdapter.stable("sheet", sheet.id),
+        sheet.id,
+      ]),
+    );
+    const liveCardIds = new Map(
+      (chartRuntime?.sheets.flatMap((sheet) => sheet.cards) ?? []).map((card) => [
+        previousAdapter.stable("card", card.id),
+        card.id,
+      ]),
+    );
+    relinkedState.charts.sheets = relinkedState.charts.sheets.map((sheet) => ({
+      ...sheet,
+      id: liveSheetIds.get(sheet.id) ?? sheet.id,
+      cards: sheet.cards.map((card) => ({
+        ...card,
+        id: liveCardIds.get(card.id) ?? card.id,
+        binding:
+          card.binding?.kind === "follow"
+            ? {
+                ...card.binding,
+                sourceId: `sql:${liveTabIds.get(card.binding.sourceId.slice(4)) ?? card.binding.sourceId.slice(4)}`,
+              }
+            : card.binding,
+      })),
+    }));
+    relinkedState.charts.active =
+      liveSheetIds.get(relinkedState.charts.active) ?? relinkedState.charts.active;
+    relinkedState.charts.selected = Object.fromEntries(
+      Object.entries(relinkedState.charts.selected).map(([id, value]) => [
+        liveSheetIds.get(id) ?? id,
+        value ? (liveCardIds.get(value) ?? value) : undefined,
+      ]),
+    );
+    const remapCardRecord = <T,>(record: Record<string, T> | undefined): Record<string, T> =>
+      Object.fromEntries(
+        Object.entries(record ?? {}).map(([id, value]) => [liveCardIds.get(id) ?? id, value]),
+      );
+    relinkedState.charts.views = remapCardRecord(relinkedState.charts.views);
+    relinkedState.charts.semanticDetails = remapCardRecord(relinkedState.charts.semanticDetails);
+    relinkedState.charts.plotDomains = remapCardRecord(relinkedState.charts.plotDomains);
+    relinkedState.charts.viewSources = remapCardRecord(relinkedState.charts.viewSources);
+    notebookAdapter.current = previousAdapter.relinked(pseudo);
+    if (currentDocument) {
+      const data = notebookWorkspace.state.data.find((item) => item.fileId === currentDocument.id);
+      if (data) {
+        if (data.unresolvedView) notebookUnresolvedViews.current[data.fileId] = data.unresolvedView;
+        else delete notebookUnresolvedViews.current[data.fileId];
+        const from = response.source.columns.map((column) => column.id);
+        const draft = remapPlan(data.view.draftPlan, from, runtime.columnIds);
+        const committed = remapPlan(data.view.committedPlan, from, runtime.columnIds);
+        notebookGridViews.current[data.fileId] = remapGrid(data.view.grid, from, runtime.columnIds);
+        const nextState = {
+          ...queryStatesRef.current,
+          [data.fileId]: {
+            ...createQueryUiState(runtime.documentId, runtime.sessionId),
+            draftPlan: draft,
+            committedPlan: committed,
+          },
+        };
+        queryStatesRef.current = nextState;
+        setQueryStates(nextState);
+        setNotebookDataEpochs((epochs) => ({
+          ...epochs,
+          [data.fileId]: (epochs[data.fileId] ?? 0) + 1,
+        }));
+        if (
+          committed.filters.length ||
+          committed.sort.length ||
+          committed.search ||
+          committed.projection.length
+        ) {
+          notebookDataDrafts.current.set(data.fileId, draft);
+          const document = documentsRef.current.find((item) => item.id === data.fileId)!;
+          window.setTimeout(() => executeDocumentQueryRef.current(document, committed), 0);
+        }
+      }
+    }
+    setNotebookInitial(relinkedState);
+    notebookChanged();
+  }
+  function applyNotebookView(fileId: string, view?: NotebookAnalysisView) {
+    const document = documentsRef.current.find((item) => item.id === fileId);
+    if (!document?.documentId || !document.sessionId || !document.summary) return;
+    const previous = queryStatesRef.current[fileId];
+    if (previous?.pendingQueryId && previous.taskId)
+      void backend
+        .cancelQuery(
+          previous.documentId,
+          previous.sessionId,
+          previous.pendingQueryId,
+          previous.taskId,
+        )
+        .catch(() => {});
+    queryRequests.current.set(fileId, (queryRequests.current.get(fileId) ?? 0) + 1);
+    const source = notebookAdapter.current!.observeFile(
+      notebookFiles().find((item) => item.id === fileId)!,
+    ).portable;
+    const runtime = notebookAdapter.current!.sourceRuntime(source.id)!;
+    const active = view ?? {
+      draftPlan: EMPTY_QUERY_PLAN,
+      committedPlan: EMPTY_QUERY_PLAN,
+      grid: { order: [], hidden: [], widths: {} },
+    };
+    const from = source.columns.map((column) => column.id);
+    const draft = remapPlan(active.draftPlan, from, runtime.columnIds),
+      committed = remapPlan(active.committedPlan, from, runtime.columnIds);
+    delete notebookUnresolvedViews.current[fileId];
+    notebookGridViews.current[fileId] = remapGrid(active.grid, from, runtime.columnIds);
+    const next = {
+      ...queryStatesRef.current,
+      [fileId]: {
+        ...createQueryUiState(runtime.documentId, runtime.sessionId),
+        draftPlan: draft,
+        committedPlan: committed,
+      },
+    };
+    queryStatesRef.current = next;
+    setQueryStates(next);
+    setNotebookViewReview(null);
+    setNotebookDataEpochs((epochs) => ({ ...epochs, [fileId]: (epochs[fileId] ?? 0) + 1 }));
+    notebookChanged();
+    if (
+      committed.filters.length ||
+      committed.sort.length ||
+      committed.search ||
+      committed.projection.length
+    ) {
+      notebookDataDrafts.current.set(fileId, draft);
+      executeDocumentQueryRef.current(document, committed);
+    } else {
+      const token = nextRequest(pageRequests, fileId);
+      updateDocument(fileId, (current) => ({ ...current, isPageLoading: true }));
+      void backend
+        .readPage({
+          documentId: runtime.documentId,
+          sessionId: runtime.sessionId,
+          offset: 0,
+          limit: 256,
+        })
+        .then((page) => {
+          if (
+            pageRequests.current.get(fileId) !== token ||
+            !documentsRef.current.some(
+              (file) =>
+                file.id === fileId &&
+                file.documentId === runtime.documentId &&
+                file.sessionId === runtime.sessionId,
+            )
+          )
+            return;
+          validateInitialPage(document.summary!, page);
+          updateDocument(fileId, (current) => ({ ...current, page, isPageLoading: false }));
+        })
+        .catch((error) => {
+          if (pageRequests.current.get(fileId) === token)
+            updateDocument(fileId, (current) => ({
+              ...current,
+              isPageLoading: false,
+              error: toOpenFileError(error),
+            }));
+        });
+    }
+  }
+  async function renderNotebookCards(
+    workspace: NotebookWorkspace,
+    _runtime: NotebookRuntimeMap,
+    sheetIds: string[],
+    operationId: string,
+    captureId: string,
+    extent: "current" | "entire",
+  ): Promise<NotebookRenderedCard[]> {
+    const rendered: NotebookRenderedCard[] = [];
+    const tasks = new Set<string>();
+    notebookExportTasks.current.set(operationId, tasks);
+    try {
+      for (const sheet of workspace.state.charts) {
+        if (!sheetIds.includes(sheet.id)) continue;
+        for (const card of sheet.cards) {
+          if (notebookExportCancelled.current.has(operationId))
+            throw new Error("Export cancelled.");
+          const cardId = card.id;
+          if (!card.kind)
+            throw new Error(`Choose a chart type for ${card.title} before exporting.`);
+          const requestId = notebookChartRequestId(operationId);
+          tasks.add(requestId);
+          const { data, overviewData } = await notebookBackend.computeCard(
+            captureId,
+            cardId,
+            requestId,
+            extent,
+          );
+          tasks.delete(requestId);
+          if (notebookExportCancelled.current.has(operationId))
+            throw new Error("Export cancelled.");
+          const savedBinding = card.binding;
+          const block =
+            savedBinding?.kind === "block"
+              ? workspace.blocks.find((item) => item.id === savedBinding.blockId)
+              : undefined;
+          const resultId =
+            savedBinding?.kind === "pinned"
+              ? savedBinding.resultId
+              : savedBinding?.kind === "follow"
+                ? workspace.state.sql.find((tab) => tab.id === savedBinding.tabId)?.lastResultId
+                : block?.origin?.kind === "sql"
+                  ? block.origin.resultId
+                  : null;
+          const result = workspace.results.find((item) => item.id === resultId);
+          const blockOrigin = block?.origin;
+          const source =
+            savedBinding?.kind === "file"
+              ? workspace.sources.find((item) => item.id === savedBinding.sourceId)
+              : blockOrigin?.kind === "file"
+                ? workspace.sources.find((item) => item.id === blockOrigin.sourceId)
+                : undefined;
+          const categoryOrder =
+            data.groups && ["bar", "violin", "box"].includes(card.kind)
+              ? (card.kind === "bar"
+                  ? data.groups
+                  : (await import("./chart-workspace/chartSeries")).sortGroups(
+                      data.groups,
+                      card.options.groupOrder,
+                    )
+                ).map((group) => group.label)
+              : undefined;
+          rendered.push({
+            cardId,
+            data,
+            ...(overviewData ? { overviewData } : {}),
+            ...(categoryOrder ? { categoryOrder } : {}),
+            xLabel: card.x?.name ?? "",
+            yLabel: card.y?.name ?? null,
+            sourceDescription: source?.label ?? block?.name ?? "SQL result",
+            sql: result?.sql ?? null,
+            capturedAt: result?.capturedAt ?? block?.capturedAt ?? workspace.savedAt,
+          });
+        }
+      }
+      return rendered;
+    } finally {
+      notebookExportTasks.current.delete(operationId);
+      notebookExportCancelled.current.delete(operationId);
+    }
+  }
+
+  if (runtimeHandle)
+    runtimeHandle.current = {
+      get controls() {
+        return notebookControls.current;
+      },
+      retire: () => {
+        runtimeDisposed.current = true;
+        if (runtimeRoot.current) runtimeRoot.current.inert = true;
+        notebookSql.current?.retire?.();
+        notebookCharts.current?.retire?.();
+        for (const requestId of activeOpenRequests.current)
+          void backend.cancelOpenRequest(requestId).catch(() => {});
+        const capture = capturingChart.current;
+        if (capture) {
+          capture.cancelled = true;
+          void chartTransport.cancel(capture.id).catch(() => {});
+        }
+      },
+      resume: () => {
+        runtimeDisposed.current = false;
+        if (runtimeRoot.current) runtimeRoot.current.inert = false;
+        notebookSql.current?.resume?.();
+        notebookCharts.current?.resume?.();
+      },
+      dispose: async () => {
+        runtimeDisposed.current = true;
+        for (const requestId of activeOpenRequests.current)
+          void backend.cancelOpenRequest(requestId).catch(() => {});
+        await clearNotebook();
+        await notebookControls.current?.dispose();
+      },
+    };
   return (
-    <div className={`app-shell${nonFileWorkspace ? " app-shell--workspace" : ""}`}>
+    <div
+      ref={runtimeRoot}
+      className={`app-shell${nonFileWorkspace ? " app-shell--workspace" : ""}`}
+    >
+      {runtimeActive &&
+        notebookViewReview &&
+        notebookUnresolvedViews.current[notebookViewReview] &&
+        (() => {
+          const unresolved = notebookUnresolvedViews.current[notebookViewReview];
+          const file = notebookFiles().find((item) => item.id === notebookViewReview);
+          const current = file && notebookAdapter.current!.observeFile(file).portable;
+          const previous = notebookAdapter.current!.sourceDescriptor(unresolved.sourceId);
+          return current && previous ? (
+            <NotebookViewReview
+              key={notebookViewReview}
+              view={unresolved.view}
+              oldColumns={previous.columns}
+              columns={current.columns}
+              onClose={() => setNotebookViewReview(null)}
+              onApply={(view) => applyNotebookView(notebookViewReview, view)}
+            />
+          ) : null;
+        })()}
       <header className="app-toolbar" data-testid="toolbar">
         <div className="app-brand">
           <FileSpreadsheet className="app-brand__icon" aria-hidden="true" />
@@ -4033,6 +5202,63 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
           </button>
         </nav>
         <div className="app-toolbar__actions">
+          <NotebookControls
+            menuHost={notebookMenuHost}
+            sidebarMenu={notebookSidebarMenu}
+            active={runtimeActive}
+            managed={Boolean(runtimeHandle)}
+            notebookName={notebookName}
+            initialPath={initialNotebookPath}
+            controlHandle={notebookControls}
+            onStatusChange={onNotebookStatus}
+            onNewNotebook={onNewNotebook}
+            onOpenNotebook={onOpenNotebook}
+            onCloseNotebook={onCloseNotebook}
+            onInitialOpenResult={onInitialOpenResult}
+            diagnosticsHost={notebookDiagnosticsHost}
+            backend={notebookBackend}
+            revision={notebookRevision}
+            capture={captureNotebook}
+            prepareCapture={async (captured) => {
+              const adapter = notebookAdapter.current!;
+              const releaseMetadata = adapter.retainMetadata(captured.workspace);
+              try {
+                await Promise.all(
+                  captured.workspace.sources
+                    .filter((source) => source.csv)
+                    .map(async (source) => {
+                      const runtime = adapter.sourceRuntime(source.id);
+                      if (runtime)
+                        await notebookFetchProfile
+                          .current(runtime.documentId, runtime.sessionId)
+                          .catch((error) => {
+                            if (!notebookBackend.isMock) throw error;
+                          });
+                    }),
+                );
+                return {
+                  ...captured,
+                  workspace: adapter.completeProfiles(captured.workspace, notebookBackend.isMock),
+                };
+              } finally {
+                releaseMetadata();
+              }
+            }}
+            restore={restoreNotebook}
+            prepareRestore={prepareRestoreNotebook}
+            reset={clearNotebook}
+            relink={relinkNotebook}
+            renderCards={renderNotebookCards}
+            onCaptureGate={(gated) => {
+              if (gated) notebookLeaseBarrier.hold();
+              else notebookLeaseBarrier.unlock();
+            }}
+            cancelRendering={(operationId) => {
+              notebookExportCancelled.current.add(operationId);
+              for (const requestId of notebookExportTasks.current.get(operationId) ?? [])
+                void notebookBackend.cancel(requestId).catch(() => {});
+            }}
+          />
           <button
             aria-label="Files"
             aria-description={`${documents.length} open files`}
@@ -4071,6 +5297,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
         </div>
       </header>
 
+      <div className="notebook-diagnostics-host" ref={setNotebookDiagnosticsHost} />
       <nav className="document-tabs" aria-label="Open files" hidden={nonFileWorkspace}>
         <button
           aria-label="Scroll file tabs left"
@@ -4096,10 +5323,10 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
               >
                 <button
                   {...documentReorder.getItemProps(document.id)}
-                  aria-controls={`document-panel-${document.id}`}
+                  aria-controls={domId(`document-panel-${document.id}`)}
                   aria-selected={activeDocumentId === document.id}
                   className="document-tab"
-                  id={`document-tab-${document.id}`}
+                  id={domId(`document-tab-${document.id}`)}
                   onClick={() => {
                     if (!documentReorder.consumeSuppressedClick(document.id)) {
                       setSurface("files");
@@ -4145,10 +5372,10 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
         <div role="tablist" aria-label="File views">
           {tabs.map((tab) => (
             <button
-              aria-controls="viewer-panel"
+              aria-controls={domId("viewer-panel")}
               aria-selected={activeTab === tab}
               className="workspace-tab"
-              id={`tab-${tab}`}
+              id={domId(`tab-${tab}`)}
               key={tab}
               disabled={Boolean(activeDocument && activeDocument.status !== "ready")}
               onClick={() =>
@@ -4207,7 +5434,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
             {hasRelatedWork && (
               <button
                 aria-label="Related Work"
-                aria-controls={relatedWorkOpen ? "file-related-work" : undefined}
+                aria-controls={relatedWorkOpen ? domId("file-related-work") : undefined}
                 aria-expanded={relatedWorkOpen}
                 className="workspace-chart-button"
                 onClick={() => setRelatedWorkOpen((open) => !open)}
@@ -4261,7 +5488,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
       </nav>
 
       <main
-        aria-labelledby={nonFileWorkspace ? undefined : `tab-${activeTab}`}
+        aria-labelledby={nonFileWorkspace ? undefined : domId(`tab-${activeTab}`)}
         aria-label={
           sqlWorkspaceActive
             ? "SQL workspace panel"
@@ -4278,15 +5505,30 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
         }
         className={`workspace${!nonFileWorkspace && hasRelatedWork && relatedWorkOpen ? " workspace--related" : ""}${dropTarget ? " workspace--drop-active" : ""}`}
         data-testid="workspace"
-        id="viewer-panel"
+        id={domId("viewer-panel")}
         role="tabpanel"
         tabIndex={0}
       >
         {backend.sqlWorkspace && (
           <SqlTabs
+            runtimeId={runtimeId}
+            key={`notebook-sql-${notebookEpoch}`}
+            notebookHandle={notebookSql}
+            notebookInitial={notebookInitial?.sql}
+            onNotebookChange={notebookChanged}
             active={sqlWorkspaceActive}
             backend={backend}
-            sources={documents.flatMap((document) =>
+            sources={[
+              ...documents,
+              ...notebookReferenceFiles.filter((file) =>
+                notebookInitial?.sql.tabs.some((tab) =>
+                  tab.state.tables.some(
+                    (table) =>
+                      table.documentId === file.documentId && table.sessionId === file.sessionId,
+                  ),
+                ),
+              ),
+            ].flatMap((document) =>
               document.status === "ready" &&
               document.documentId &&
               document.sessionId &&
@@ -4314,6 +5556,11 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
         {chartsOpened && (
           <Suspense fallback={chartActive && <p role="status">Loading charts…</p>}>
             <ChartWorkspace
+              runtimeId={runtimeId}
+              key={`notebook-charts-${notebookEpoch}`}
+              notebookHandle={notebookCharts}
+              notebookInitial={notebookInitial?.charts}
+              onNotebookChange={notebookChanged}
               active={chartActive}
               sources={chartSources}
               seed={chartSeed}
@@ -4391,10 +5638,10 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
         )}
         {documents.map((document) => (
           <section
-            aria-labelledby={`document-tab-${document.id}`}
+            aria-labelledby={domId(`document-tab-${document.id}`)}
             className="document-panel"
             hidden={nonFileWorkspace || activeDocumentId !== document.id}
-            id={`document-panel-${document.id}`}
+            id={domId(`document-panel-${document.id}`)}
             key={document.id}
             role="tabpanel"
           >
@@ -4408,13 +5655,17 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
             {document.status === "error" && document.error && (
               <div className="document-state document-state--error" role="alert">
                 <TriangleAlert aria-hidden="true" />
-                <strong>{document.error.code}</strong>
+                <strong>
+                  {document.error.code === "NotebookSourceUnavailable"
+                    ? "Source file unavailable"
+                    : document.error.code}
+                </strong>
                 <span>{document.error.message}</span>
                 <button
                   onClick={() => {
                     closeDocument(document.id);
                     void openPaths({
-                      requestId: `frontend-retry-${++pathRequestSequence.current}`,
+                      requestId: `frontend-retry-${crypto.randomUUID()}`,
                       origin: "dialog",
                       paths: [document.path],
                     });
@@ -4446,10 +5697,38 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
                     </button>
                   </div>
                 )}
-                <div className="document-view" hidden={document.activeTab !== "data"}>
+                <div
+                  className={`document-view${notebookUnresolvedViews.current[document.id] ? " document-view--notebook-paused" : ""}`}
+                  hidden={document.activeTab !== "data"}
+                >
+                  {notebookUnresolvedViews.current[document.id] && (
+                    <div className="notebook-saved-result" role="status">
+                      <strong>Saved view paused. The new source starts unfiltered.</strong>{" "}
+                      {notebookUnresolvedViews.current[document.id].reason}
+                      <button type="button" onClick={() => setNotebookViewReview(document.id)}>
+                        Review saved view
+                      </button>
+                      <button type="button" onClick={() => applyNotebookView(document.id)}>
+                        Discard saved view
+                      </button>
+                    </div>
+                  )}
                   <DataView
+                    key={`notebook-data-${notebookEpoch}-${notebookDataEpochs[document.id] ?? 0}`}
+                    notebookView={notebookGridViews.current[document.id]}
+                    onNotebookViewChange={(view) => {
+                      if (runtimeDisposed.current) return;
+                      if (
+                        JSON.stringify(notebookGridViews.current[document.id]) ===
+                        JSON.stringify(view)
+                      )
+                        return;
+                      notebookGridViews.current[document.id] = view;
+                      notebookChanged();
+                    }}
                     columnValuesBackend={backend}
                     active={
+                      runtimeActive &&
                       !nonFileWorkspace &&
                       activeDocumentId === document.id &&
                       document.activeTab === "data"
@@ -4551,6 +5830,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
         ))}
         {!nonFileWorkspace && hasRelatedWork && relatedWorkOpen && (
           <RelatedWork
+            id={domId("file-related-work")}
             queries={relatedQueries}
             charts={linkedCharts}
             onOpenQuery={(id) => openSqlTab(id.slice(4))}
@@ -4570,7 +5850,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
         {summary && page && activeTab !== "data" && <PageStatus page={page} />}
       </footer>
 
-      {filePickerOpen && (
+      {runtimeActive && filePickerOpen && (
         <WorkspaceFiles
           activeId={activeDocumentId}
           files={documents.map((file) => ({
@@ -4588,15 +5868,18 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
         />
       )}
 
-      {csvProfileDialogDocumentId && csvProfileLoadingDocumentId === csvProfileDialogDocumentId && (
-        <div className="dialog-backdrop">
-          <div className="csv-profile-loading" role="status">
-            <LoaderCircle aria-hidden="true" />
-            <strong>Loading CSV parsing profile</strong>
+      {runtimeActive &&
+        csvProfileDialogDocumentId &&
+        csvProfileLoadingDocumentId === csvProfileDialogDocumentId && (
+          <div className="dialog-backdrop">
+            <div className="csv-profile-loading" role="status">
+              <LoaderCircle aria-hidden="true" />
+              <strong>Loading CSV parsing profile</strong>
+            </div>
           </div>
-        </div>
-      )}
-      {csvProfileDialogDocumentId &&
+        )}
+      {runtimeActive &&
+        csvProfileDialogDocumentId &&
         csvProfileDocument &&
         activeCsvProfile &&
         csvProfileLoadingDocumentId !== csvProfileDialogDocumentId && (
@@ -4622,7 +5905,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
           </div>
         )}
 
-      {settingsDialogOpen && (
+      {runtimeActive && settingsDialogOpen && (
         <AppSettingsDialog
           cacheBackend={backend}
           storageFolders={backend.storageFolders}
@@ -4656,7 +5939,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
           onClearCsvCache={clearCsvCache}
         />
       )}
-      {copySettingsOpen && (
+      {runtimeActive && copySettingsOpen && (
         <CopySettingsDialog
           applyError={settingsSaveError}
           headers={page?.columns}
@@ -4675,4 +5958,7 @@ function App({ backend = defaultBackend, dragDropAdapter = defaultDragDropAdapte
   );
 }
 
+function App(props: AppProps) {
+  return <NotebookHost {...props} Workspace={NotebookWorkspace} />;
+}
 export default App;

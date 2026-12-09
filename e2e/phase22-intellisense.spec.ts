@@ -6,13 +6,16 @@ const input = (workspace: Locator) =>
   workspace.getByRole("textbox", { name: "SQL editor", exact: true });
 const popup = (page: Page) => page.locator(".cm-tooltip-autocomplete");
 const option = (page: Page, label: string) =>
-  popup(page)
+  page
+    .locator(".cm-tooltip-autocomplete:not(.cm-tooltip-autocomplete-disabled)")
     .getByRole("option")
     .filter({
       has: page
         .locator(".cm-completionLabel")
         .filter({ hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }),
     });
+const selectedOption = (page: Page, label: string) =>
+  option(page, label).and(page.locator('[aria-selected="true"]'));
 const text = (workspace: Locator) =>
   input(workspace)
     .locator(".cm-line")
@@ -87,6 +90,7 @@ test("T-P22-INT-002/005/007 automatic table and forward alias completion respect
   });
   await page.keyboard.type("ord");
   await expect(option(page, "customers")).toHaveCount(0);
+  await expect(selectedOption(page, "orders")).toBeVisible();
   await input(workspace).press("Tab");
   await expect.poll(() => text(workspace)).toBe("SELECT * FROM orders");
   await expect(input(workspace)).toBeFocused();
@@ -111,11 +115,13 @@ test("T-P22-INT-002/005/007 automatic table and forward alias completion respect
   await input(workspace).press("Control+Space");
   await expect(option(page, "c1")).toBeVisible();
   await expect(option(page, "주문 번호")).toHaveCount(0);
+  await expect(selectedOption(page, "c1")).toBeVisible();
   await input(workspace).press("Enter");
   await expect.poll(() => text(workspace)).toBe("SELECT o.c1 FROM orders AS o");
   await doc(page, workspace, "SELECT o.c3| FROM orders o");
   await input(workspace).press("Control+Space");
   await expect(option(page, "c3")).toBeVisible();
+  await expect(selectedOption(page, "c3")).toBeVisible();
   await input(workspace).press("Tab");
   await expect.poll(() => text(workspace)).toBe("SELECT o.c3 FROM orders o");
   expect((await counts(page)).startQuery).toBe(0);
@@ -131,6 +137,7 @@ test("T-P22-CTE-001 CTE completion inserts relation and output names without bac
   await doc(page, workspace, `${withClause} SELECT * FROM`);
   await page.keyboard.type(" yoga");
   await expect(option(page, "yoga_items")).toContainText("CTE");
+  await expect(selectedOption(page, "yoga_items")).toBeVisible();
   await input(workspace).press("Tab");
   await expect.poll(() => text(workspace)).toBe(`${withClause} SELECT * FROM yoga_items`);
 
@@ -163,6 +170,7 @@ test("T-P22-FLOW-001/002 HAVING offers scoped columns and Enter accepts once", a
   await page.keyboard.type("상품");
   await expect(option(page, '상품 "표시명"')).toBeVisible();
   await expect(option(page, "주문 번호")).toHaveCount(0);
+  await expect(selectedOption(page, '상품 "표시명"')).toBeVisible();
   await input(workspace).press("Enter");
   await expect.poll(() => text(workspace)).toBe(`${grouped} o."상품 ""표시명"""`);
   await expect(popup(page)).toHaveCount(0);
@@ -171,6 +179,7 @@ test("T-P22-FLOW-001/002 HAVING offers scoped columns and Enter accepts once", a
   await doc(page, workspace, aggregate);
   await page.keyboard.type(" cn");
   await expect(option(page, "cnt")).toBeVisible();
+  await expect(selectedOption(page, "cnt")).toBeVisible();
   await input(workspace).press("Enter");
   await expect.poll(() => text(workspace)).toBe(`${aggregate} cnt`);
   expect((await counts(page)).startQuery).toBe(0);

@@ -92,6 +92,10 @@ test("Phase 24 SQL tab naming keeps the editor, result, and linked chart", async
   await openSql(page);
   const tab = sqlTabs(page).getByRole("tab", { name: "Query 1", exact: true });
   const name = sqlTabs(page).getByRole("textbox", { name: "SQL tab name", exact: true });
+  const tabId = await tab.getAttribute("id");
+  const panelId = await tab.getAttribute("aria-controls");
+  expect(tabId).toMatch(/^[a-zA-Z0-9-]+$/);
+  expect(panelId).toMatch(/^[a-zA-Z0-9-]+$/);
 
   await tab.press("F2");
   await expect(name).toBeFocused();
@@ -99,7 +103,9 @@ test("Phase 24 SQL tab naming keeps the editor, result, and linked chart", async
   await name.fill(" ");
   await name.press("Enter");
   await expect(name).toBeFocused();
-  await expect(tab).toHaveAttribute("id", "sql-tab-query-1");
+  await expect(tab).toHaveAttribute("id", tabId!);
+  await expect(tab).toHaveAttribute("aria-controls", panelId!);
+  await expect(page.locator(`[id="${panelId}"]`)).toHaveAttribute("aria-labelledby", tabId!);
   await name.press("Escape");
   await expect(tab).toBeFocused();
 

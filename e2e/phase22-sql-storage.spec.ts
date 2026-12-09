@@ -1,7 +1,11 @@
 import fs from "node:fs/promises";
 import { selectSettingsCategory } from "./settingsHelpers";
 import { expect, test, type Page } from "@playwright/test";
-import { expectInsideViewport, expectNoHorizontalPageOverflow } from "./helpers";
+import {
+  createEmptyNotebook,
+  expectInsideViewport,
+  expectNoHorizontalPageOverflow,
+} from "./helpers";
 
 // UI/wire verification only. Real enforcement, restart persistence and active
 // worker snapshots belong to the native acceptance matrix, not this mock.
@@ -30,6 +34,7 @@ test("T-P22-SQLSTORE-003 rejects invalid SQL disk caps and cancels without apply
   page,
 }) => {
   await page.goto("/");
+  await createEmptyNotebook(page);
   const before = await settings(page);
   const dialog = await openSettings(page);
   const cap = dialog.getByRole("spinbutton", {
@@ -57,6 +62,7 @@ test("T-P22-SQLSTORE-001/003/008 decimal caps reach wire and remain independent 
   page,
 }, info) => {
   await page.goto("/");
+  await createEmptyNotebook(page);
   const before = await settings(page);
   const corpus = JSON.parse(
     await fs.readFile("fixtures/phase-22/sql-storage-boundaries.json", "utf8"),

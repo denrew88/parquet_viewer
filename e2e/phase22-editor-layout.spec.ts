@@ -179,7 +179,15 @@ test("T-P22-LAYOUT-005/006 Enter preserves manual indentation and completion int
   expect(await text(workspace)).toBe(before + "\n");
   await editor(workspace).fill("SELECT * FROM ord");
   await editor(workspace).press("Control+Space");
-  await expect(page.locator(".cm-tooltip-autocomplete")).toBeVisible();
+  // Restarting completion can keep its previous disabled popup visible until
+  // the requested candidates are ready. Enter must target the ready selection.
+  const completion = page.locator(
+    ".cm-tooltip-autocomplete:not(.cm-tooltip-autocomplete-disabled)",
+  );
+  await expect(completion).toBeVisible();
+  await expect(
+    completion.getByRole("option", { selected: true }).locator(".cm-completionLabel"),
+  ).toHaveText("orders");
   await editor(workspace).press("Enter");
   expect(await text(workspace)).toBe("SELECT * FROM orders");
 });

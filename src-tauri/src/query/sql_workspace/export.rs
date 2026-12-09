@@ -30,6 +30,28 @@ pub(super) fn export_batches(
 ) -> Result<(), DataError> {
     let existing = existing_export(path)?;
     if let Some(target) = &existing {
+        // Notebook provenance may refer to a source that was absent at restore
+        // and has since reappeared. Resolve its identity at export time too.
+        for hint in &result.notebook_source_hints {
+            crate::platform::notebook_paths::validate_local_file_path(hint)?;
+            match fs::metadata(hint) {
+                Ok(_) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(io(hint, e)),
+            }
+            match source_fingerprint(hint) {
+                Ok(source)
+                    if source.canonical_path == target.canonical_path
+                        || source.file_identity == target.file_identity =>
+                {
+                    return Err(invalid(
+                        "A notebook SQL input file cannot be replaced by its export.",
+                    ))
+                }
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+        }
         if result.source_fingerprints.iter().any(|source| {
             source.canonical_path == target.canonical_path
                 || source.file_identity == target.file_identity

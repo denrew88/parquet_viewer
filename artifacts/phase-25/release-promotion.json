@@ -24,7 +24,18 @@
       "800x600"
     ]
   },
-  "phaseStatus": "in progress; separate existing OS file-drop gate remains",
+  "phaseStatus": "complete (2026-12-06)",
+  "phaseCompletion": {
+    "completedOn": "2026-12-06",
+    "verdict": "PASS",
+    "sha256": "176B5037FED2F67F8C518BB66B10988B43F07426FA8A61643CEC650B14F3F07E",
+    "nativeAcceptance": "User confirmed actual drops in Data, SQL and Charts, duplicate prevention, Escape cancellation, SQL draft and named sheet preservation, and native Open file dialog opening. Root observed six unique documents with matching row counts and values through native accessibility; input hashes unchanged.",
+    "limitations": "Separate native drag-out leave not exercised; existing browser/component leave coverage retained. No new screenshot visual review or claim of drop-specific successful-result/configured-card preservation.",
+    "integration": "artifacts/phase-25/50-integration.md",
+    "independentReview": "artifacts/phase-25/90-review.md",
+    "productChanged": false,
+    "rebuilt": false
+  },
   "distribution": "Local EXE promotion only; no installer or external publication",
   "sourceDuplicateRemoved": true
 }

@@ -19,6 +19,8 @@ import {
 import { type DragDropAdapter, type FileDragDropEvent, type FileDragDropHandler } from "./dragDrop";
 import { COPY_PRESETS } from "./copy/presets";
 import { defaultAppSettings, type AppSettings } from "./settings/model";
+import { createNotebookMock } from "./notebook/backend";
+import { NotebookRuntimeAdapter } from "./notebook/runtimeAdapter";
 
 const csvDescriptor: FormatDescriptor = {
   id: "csv",
@@ -688,12 +690,237 @@ async function openFile() {
   fireEvent.click(screen.getByRole("button", { name: "Open file" }));
   await screen.findByText("alpha");
 }
+function startNotebook() {
+  fireEvent.click(
+    within(screen.getByTestId("notebook-sidebar")).getByRole("button", { name: "New notebook" }),
+  );
+}
 
 describe("App", () => {
+  it("uses distinct native query and task IDs across Notebook runtimes even in the same clock tick", async () => {
+    const adapter = backend({
+      selectDataFilePath: vi.fn(async (requestId: string, ownerId = "default") => {
+        const documentId = `query-doc-${ownerId}`,
+          sessionId = `query-session-${ownerId}`;
+        const ownedSummary = querySummary(sessionId);
+        return {
+          requestId,
+          origin: "dialog" as const,
+          opened: [
+            {
+              itemIndex: 0,
+              path: ownedSummary.path,
+              disposition: "opened" as const,
+              documentId,
+              sessionId,
+              summary: ownedSummary,
+              initialPage: { ...page, sessionId },
+            },
+          ],
+          failures: [],
+          activeDocumentId: documentId,
+        };
+      }),
+      readPage: vi.fn(async (request) => ({ ...page, sessionId: request.sessionId })),
+    });
+    const execute = vi.fn(async (request: Parameters<BackendAdapter["executeQuery"]>[0]) =>
+      queryStatus(request, "complete"),
+    );
+    adapter.executeQuery = execute;
+    adapter.readQueryPage = vi.fn(async (request) => ({
+      ...request,
+      page: { ...queryResultPage(), sessionId: request.sessionId },
+    }));
+    render(<App backend={adapter} notebookBackend={createNotebookMock()} />);
+    for (const name of ["Untitled 1", "Untitled 2"]) {
+      fireEvent.click(
+        within(screen.getByTestId("notebook-sidebar")).getByRole("button", {
+          name: "New notebook",
+        }),
+      );
+      const panel = screen.getByRole("tabpanel", { name });
+      fireEvent.click(
+        within(within(panel).getByTestId("toolbar")).getByRole("button", { name: "Open file" }),
+      );
+      await within(panel).findByRole("grid", { name: "Data preview" });
+      const queryTools = await within(panel).findByLabelText("Query tools");
+      fireEvent.click(within(queryTools).getByRole("button", { name: "Find" }));
+      fireEvent.change(within(queryTools).getByRole("searchbox", { name: "Find data" }), {
+        target: { value: "alpha" },
+      });
+      // Freeze only the synchronous native-ID creation, leaving UI debounce,
+      // animation and Testing Library's wait clock at their real values.
+      const clock = vi.spyOn(Date, "now").mockReturnValue(1234);
+      try {
+        fireEvent.click(within(queryTools).getByRole("button", { name: "Search" }));
+      } finally {
+        clock.mockRestore();
+      }
+      await waitFor(() => expect(execute).toHaveBeenCalledTimes(name === "Untitled 1" ? 1 : 2));
+    }
+    expect(execute.mock.calls[0][0].queryId).not.toBe(execute.mock.calls[1][0].queryId);
+    expect(execute.mock.calls[0][0].taskId).not.toBe(execute.mock.calls[1][0].taskId);
+  });
+  it("releases a late file-picker result after its Notebook tab was closed", async () => {
+    const delayed = deferred<OpenDataResponse>();
+    let requestId = "";
+    const adapter = backend({
+      selectDataFilePath: vi.fn((id: string) => {
+        requestId = id;
+        return delayed.promise;
+      }),
+    });
+    render(<App backend={adapter} notebookBackend={createNotebookMock()} />);
+    fireEvent.click(
+      within(screen.getByTestId("notebook-sidebar")).getByRole("button", { name: "New notebook" }),
+    );
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Open file" }));
+    fireEvent.click(screen.getByRole("button", { name: "Expand notebook sidebar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Notebook options Untitled 1" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Close notebook" }));
+    await screen.findByTestId("notebook-welcome");
+    expect(screen.queryByRole("tabpanel")).not.toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByTestId("notebook-sidebar")).getByRole("button", { name: "New notebook" }),
+    );
+    await act(async () =>
+      delayed.resolve({
+        requestId,
+        origin: "dialog",
+        opened: [
+          {
+            documentId: "late-document",
+            sessionId: summary.sessionId,
+            itemIndex: 0,
+            path: summary.path,
+            disposition: "opened",
+            summary,
+            initialPage: page,
+          },
+        ],
+        failures: [],
+        activeDocumentId: "late-document",
+      }),
+    );
+    await waitFor(() =>
+      expect(adapter.closeDataFile).toHaveBeenCalledWith("late-document", summary.sessionId),
+    );
+    expect(adapter.cancelOpenRequest).toHaveBeenCalledWith(requestId);
+    expect(screen.queryByText("alpha")).not.toBeInTheDocument();
+  });
+  it("P26 describes a missing notebook source with a user-facing title", async () => {
+    const notebook = createNotebookMock();
+    const saved = new NotebookRuntimeAdapter().capture({
+      files: [
+        {
+          id: "file-tab",
+          documentId: "saved-document",
+          sessionId: summary.sessionId,
+          summary,
+          activeTab: "data",
+        },
+      ],
+      surface: "files",
+      activeFile: "file-tab",
+    });
+    vi.spyOn(notebook, "pendingOpen").mockResolvedValue("C:/analysis.dvnb");
+    vi.spyOn(notebook, "open").mockResolvedValue({
+      ...saved,
+      runtime: { sources: [], results: [], blocks: [] },
+      stageId: "stage",
+      sources: [
+        {
+          sourceId: saved.workspace.sources[0].id,
+          state: "missing",
+          summary: null,
+          page: null,
+          table: null,
+        },
+      ],
+      results: [],
+      diagnostics: [],
+      target: {
+        path: "C:/analysis.dvnb",
+        fingerprint: { bytes: "1", modifiedNs: null, sha256: "0".repeat(64) },
+      },
+    });
+    render(<App backend={backend()} notebookBackend={notebook} />);
+    expect(await screen.findByText("Source file unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("NotebookSourceUnavailable")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeVisible();
+  });
+  it("P26 preserves existing data when notebook restore preparation fails", async () => {
+    const adapter = backend(),
+      notebook = createNotebookMock();
+    const candidate = new NotebookRuntimeAdapter().capture({
+      files: [],
+      surface: "files",
+      activeFile: null,
+    });
+    const emptyPlan = { filters: [], sort: [], search: null, projection: [] };
+    candidate.workspace.state.data.push({
+      fileId: crypto.randomUUID(),
+      sourceId: crypto.randomUUID(),
+      activeTab: "data",
+      view: {
+        draftPlan: emptyPlan,
+        committedPlan: emptyPlan,
+        grid: { order: [], hidden: [], widths: {} },
+      },
+    });
+    vi.spyOn(notebook, "choosePath").mockResolvedValue("C:/broken.dvnb");
+    vi.spyOn(notebook, "open").mockResolvedValue({
+      ...candidate,
+      stageId: "candidate-stage",
+      sources: [],
+      results: [],
+      diagnostics: [],
+      target: {
+        path: "C:/broken.dvnb",
+        fingerprint: { bytes: "1", modifiedNs: null, sha256: "0".repeat(64) },
+      },
+    });
+    const commit = vi.spyOn(notebook, "commitOpen"),
+      release = vi.spyOn(notebook, "releaseStage"),
+      close = vi.spyOn(adapter, "closeDataFile");
+    render(<App backend={adapter} notebookBackend={notebook} />);
+    await openFile();
+    fireEvent.click(screen.getByRole("button", { name: "Open notebook" }));
+    expect(
+      screen.queryByRole("dialog", { name: "Unsaved notebook changes" }),
+    ).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("missing source"));
+    expect(screen.getByText("alpha")).toBeInTheDocument();
+    expect(screen.getByRole("grid", { name: "Data preview" })).toBeInTheDocument();
+    expect(commit).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledWith("candidate-stage");
+  });
+  it("P26 delegates backend methods installed after mounting while protecting notebook leases", async () => {
+    const adapter = backend();
+    render(<App backend={adapter} />);
+    const select = vi.fn().mockResolvedValue(querySummary());
+    adapter.selectDataFile = select;
+    await openFile();
+    expect(select).toHaveBeenCalledOnce();
+    const execute = vi.fn(async (request) => queryStatus(request, "complete"));
+    adapter.executeQuery = execute;
+    adapter.readQueryPage = vi.fn(async (request) => ({ ...request, page: queryResultPage() }));
+    fireEvent.click(await screen.findByRole("button", { name: "Find" }));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find data" }), {
+      target: { value: "alpha" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await waitFor(() => expect(execute).toHaveBeenCalledOnce());
+  });
   it("renders loading and then the first 200-row-capped data page", async () => {
     const selected = deferred<FileSummary | null>();
     const adapter = backend({ selectDataFile: vi.fn(() => selected.promise) });
     render(<App backend={adapter} />);
+    fireEvent.click(
+      within(screen.getByTestId("notebook-sidebar")).getByRole("button", { name: "New notebook" }),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Open file" }));
     expect(screen.getByRole("button", { name: "Opening..." })).toBeDisabled();
@@ -783,7 +1010,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open file" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Open file" })).toBeEnabled());
 
-    expect(screen.getByRole("heading", { name: "No file open" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Welcome to Data Viewer" })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -798,7 +1025,7 @@ describe("App", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("InvalidParquet");
     expect(alert).toHaveTextContent("Footer is damaged.");
-    expect(screen.getByRole("heading", { name: "No file open" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Welcome to Data Viewer" })).toBeInTheDocument();
 
     fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("alpha")).toBeInTheDocument();
@@ -811,6 +1038,9 @@ describe("App", () => {
         backend={backend({ healthCheck: vi.fn().mockRejectedValue(new Error("IPC unavailable")) })}
       />,
     );
+    fireEvent.click(
+      within(screen.getByTestId("notebook-sidebar")).getByRole("button", { name: "New notebook" }),
+    );
     expect(await screen.findByText(/Backend unavailable: IPC unavailable/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "No file open" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open file" })).toBeEnabled();
@@ -818,6 +1048,9 @@ describe("App", () => {
 
   it("supports focus and arrow-key navigation between tabs", () => {
     render(<App backend={backend()} />);
+    fireEvent.click(
+      within(screen.getByTestId("notebook-sidebar")).getByRole("button", { name: "New notebook" }),
+    );
     const openButton = screen.getByRole("button", { name: "Open file" });
     openButton.focus();
     expect(openButton).toHaveFocus();
@@ -829,7 +1062,10 @@ describe("App", () => {
     expect(schemaTab).toHaveFocus();
     expect(screen.getByRole("heading", { name: "No schema available" })).toBeInTheDocument();
     expect(schemaTab).toHaveAttribute("aria-controls", "viewer-panel");
-    expect(screen.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", "tab-schema");
+    expect(screen.getByRole("tabpanel", { name: "Schema" })).toHaveAttribute(
+      "aria-labelledby",
+      "tab-schema",
+    );
   });
 
   it("shows an explicit empty-file result without an invalid row range", async () => {
@@ -1279,31 +1515,52 @@ describe("App", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Open file" }));
-    expect(await screen.findByText("Kim, Mina")).toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByTestId("notebook-sidebar")).getByRole("button", { name: "New notebook" }),
+    );
+    const notebookPanel = screen.getByRole("tabpanel", { name: "Untitled 1" });
+    const toolbar = within(notebookPanel).getByTestId("toolbar");
+    fireEvent.click(within(toolbar).getByRole("button", { name: "Open file" }));
+    expect(await within(notebookPanel).findByText("Kim, Mina")).toBeInTheDocument();
     await waitFor(() => expect(prepareCsvSession).toHaveBeenCalledTimes(1));
-    const interactionSurface = screen.getByTestId("csv-data-interaction-surface");
+    const interactionSurface = within(notebookPanel).getByTestId("csv-data-interaction-surface");
+    const viewerSections = within(notebookPanel).getByRole("navigation", {
+      name: "Viewer sections",
+    });
+    const fileViews = within(viewerSections).getByRole("tablist", { name: "File views" });
     expect(interactionSurface).toHaveAttribute("aria-disabled", "false");
     expect(interactionSurface).not.toHaveAttribute("inert");
     expect(screen.queryByTestId("csv-preparation-blocker")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Filter name" }));
+    fireEvent.click(
+      within(interactionSurface.querySelector<HTMLElement>(".virtual-grid__header")!).getByRole(
+        "button",
+        { name: "Filter name" },
+      ),
+    );
     const filter = await screen.findByRole("dialog", { name: "Filter name" });
     await waitFor(() => expect(listDistinctValues).toHaveBeenCalledTimes(1));
     within(filter).getByRole("textbox", { name: "Value" }).focus();
     const readPageCallsBeforeBlock = readPage.mock.calls.length;
 
     preparation.resolve(csvPreparationStatus("preparing"));
-    expect(await screen.findByText("Preparing CSV for fast queries")).toBeInTheDocument();
+    const preparationText = await within(notebookPanel).findByText(
+      "Preparing CSV for fast queries",
+    );
+    expect(preparationText).toBeInTheDocument();
+    const preparationBanner = preparationText.closest<HTMLElement>(".csv-preparation")!;
     expect(screen.getByTestId("csv-preparation-blocker")).toHaveTextContent("Preparing CSV data");
     expect(interactionSurface).toHaveAttribute("aria-disabled", "true");
     expect(interactionSurface).toHaveAttribute("inert");
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Filter name" })).not.toBeInTheDocument(),
     );
-    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    expect(within(preparationBanner).getByRole("button", { name: "Cancel" })).toHaveFocus();
 
-    const grid = screen.getByRole("grid", { name: "Data preview", hidden: true });
+    const grid = within(interactionSurface).getByRole("grid", {
+      name: "Data preview",
+      hidden: true,
+    });
     const activeRow = grid.getAttribute("data-active-row");
     const scrollTop = grid.scrollTop;
     const filterButton = interactionSurface.querySelector<HTMLButtonElement>(
@@ -1334,30 +1591,38 @@ describe("App", () => {
     expect(findDataBoundary).not.toHaveBeenCalled();
     expect(readPage).toHaveBeenCalledTimes(readPageCallsBeforeBlock);
 
-    const profileButton = screen.getByRole("button", { name: "CSV Parsing Profile" });
+    const profileButton = within(viewerSections).getByRole("button", {
+      name: "CSV Parsing Profile",
+    });
     expect(profileButton).toBeDisabled();
     expect(profileButton.getAttribute("aria-description")).toContain("preparing");
     fireEvent.click(profileButton);
     expect(getCsvProfile).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(within(toolbar).getByRole("button", { name: "Settings" }));
     const settings = screen.getByRole("dialog", { name: "Application settings" });
     expect(settings).toBeInTheDocument();
     fireEvent.click(within(settings).getByRole("button", { name: "Cancel" }));
-    fireEvent.click(screen.getByRole("tab", { name: "Schema" }));
-    expect(screen.getByRole("heading", { name: "Schema" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Data" }));
+    fireEvent.click(within(fileViews).getByRole("tab", { name: "Schema" }));
+    expect(within(notebookPanel).getByRole("heading", { name: "Schema" })).toBeInTheDocument();
+    fireEvent.click(within(fileViews).getByRole("tab", { name: "Data" }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.getByRole("button", { name: "Cancelling..." })).toBeDisabled();
-    expect(await screen.findByText("CSV preparation cancelled")).toBeInTheDocument();
+    fireEvent.click(within(preparationBanner).getByRole("button", { name: "Cancel" }));
+    expect(within(preparationBanner).getByRole("button", { name: "Cancelling..." })).toBeDisabled();
+    expect(await within(notebookPanel).findByText("CSV preparation cancelled")).toBeInTheDocument();
     expect(cancelCsvPreparation).toHaveBeenCalledTimes(1);
     expect(getCsvPreparationStatus).toHaveBeenCalled();
     expect(interactionSurface).toHaveAttribute("aria-disabled", "false");
     expect(interactionSurface).not.toHaveAttribute("inert");
     expect(screen.queryByTestId("csv-preparation-blocker")).not.toBeInTheDocument();
     expect(profileButton).toBeEnabled();
-    fireEvent.click(screen.getByRole("button", { name: "Filter name" }));
+    const restoredSurface = within(notebookPanel).getByTestId("csv-data-interaction-surface");
+    fireEvent.click(
+      within(restoredSurface.querySelector<HTMLElement>(".virtual-grid__header")!).getByRole(
+        "button",
+        { name: "Filter name" },
+      ),
+    );
     expect(await screen.findByRole("dialog", { name: "Filter name" })).toBeInTheDocument();
     await waitFor(() => expect(listDistinctValues).toHaveBeenCalledTimes(2));
   });
@@ -1505,6 +1770,7 @@ describe("App", () => {
   it("shows a stable workspace drop target and dismisses it on leave or Escape", async () => {
     const drag = dragDropHarness();
     const { unmount } = render(<App backend={backend()} dragDropAdapter={drag.adapter} />);
+    startNotebook();
     const openButton = screen.getByRole("button", { name: "Open file" });
     openButton.focus();
 
@@ -1539,6 +1805,7 @@ describe("App", () => {
         dragDropAdapter={drag.adapter}
       />,
     );
+    startNotebook();
     await screen.findByText("Backend connected");
 
     act(() => drag.emit(enter(["C:\\fixtures\\sample.feather"])));
@@ -1611,14 +1878,20 @@ describe("App", () => {
       pending.promise.then(() => openedFile(request, "session-2", "next.csv", "replacement")),
     );
     render(<App backend={backend({ openDataFile })} dragDropAdapter={drag.adapter} />);
+    startNotebook();
     await openFile();
 
     act(() => drag.emit(drop(["C:\\fixtures\\next.csv"])));
-    expect(openDataFile).toHaveBeenCalledWith({
-      requestId: "frontend-dragDrop-2",
-      origin: "dragDrop",
-      paths: ["C:\\fixtures\\next.csv"],
-    });
+    const actualRequest = openDataFile.mock.calls[0][0];
+    expect(openDataFile).toHaveBeenCalledWith(
+      {
+        requestId: actualRequest.requestId,
+        origin: "dragDrop",
+        paths: ["C:\\fixtures\\next.csv"],
+      },
+      "default",
+    );
+    expect(actualRequest.requestId).toMatch(/^frontend-dragDrop-[0-9a-f-]+-2$/);
     expect(screen.getByText("alpha")).toBeInTheDocument();
     expect(screen.getByText("Opening data file")).toBeInTheDocument();
 
@@ -1805,7 +2078,7 @@ describe("App", () => {
 
     expect(await screen.findByText("strict-startup-1")).toBeInTheDocument();
     expect(openDataFile).toHaveBeenCalledTimes(1);
-    expect(openDataFile).toHaveBeenCalledWith(startupRequest);
+    expect(openDataFile).toHaveBeenCalledWith(startupRequest, "default");
     expect(takePendingOpenRequests).toHaveBeenCalledTimes(1);
   });
 
@@ -1911,6 +2184,10 @@ describe("App", () => {
   it("cancels the whole pending batch and cleans every late session without reviving tabs", async () => {
     const drag = dragDropHarness();
     const pending = deferred<OpenDataResponse>();
+    const openDataFile = vi.fn((request: OpenDataRequest) => {
+      void request;
+      return pending.promise;
+    });
     const cancelOpenRequest = vi.fn().mockResolvedValue(undefined);
     const closeDataFile = vi.fn().mockResolvedValue(undefined);
     render(
@@ -1918,7 +2195,7 @@ describe("App", () => {
         backend={backend({
           cancelOpenRequest,
           closeDataFile,
-          openDataFile: vi.fn(() => pending.promise),
+          openDataFile,
         })}
         dragDropAdapter={drag.adapter}
       />,
@@ -1927,11 +2204,11 @@ describe("App", () => {
     const paths = ["C:\\fixtures\\closed.csv", "C:\\fixtures\\kept.parquet"];
     act(() => drag.emit(drop(paths)));
     fireEvent.click(await screen.findByRole("button", { name: "Close closed.csv" }));
-    expect(cancelOpenRequest).toHaveBeenCalledWith("frontend-dragDrop-1");
+    const request = openDataFile.mock.calls[0][0];
+    expect(cancelOpenRequest).toHaveBeenCalledWith(request.requestId);
     expect(screen.queryByRole("tab", { name: "closed.csv" })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "kept.parquet" })).not.toBeInTheDocument();
 
-    const request = { requestId: "frontend-dragDrop-1", origin: "dragDrop" as const, paths };
     const opened = paths.map((path, itemIndex) => {
       const sessionId = `late-session-${itemIndex}`;
       const fileName = path.split(/[\\/]/).pop()!;
@@ -2008,11 +2285,7 @@ describe("App", () => {
     await waitFor(() => expect(openDataFile).toHaveBeenCalledTimes(2));
     expect(await screen.findByText("reopened pending")).toBeInTheDocument();
 
-    const firstRequest: OpenDataRequest = {
-      requestId: "frontend-dragDrop-1",
-      origin: "dragDrop",
-      paths: [path],
-    };
+    const firstRequest: OpenDataRequest = openDataFile.mock.calls[0][0];
     const late = openedFile(firstRequest, "late-session", "pending.csv", "late pending");
     firstOpen.resolve({
       requestId: firstRequest.requestId,
@@ -3116,13 +3389,15 @@ describe("App", () => {
     const pending = deferred<AppSettings>();
     const updateSettings = vi.fn(() => pending.promise);
     render(<App backend={backend({ updateSettings })} />);
+    startNotebook();
 
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     fireEvent.click(screen.getByRole("button", { name: "All Text" }));
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     expect(screen.getByRole("button", { name: "Saving..." })).toBeDisabled();
     const saved = { ...defaultAppSettings(), csvDefaultParsingMode: "allText" as const };
-    expect(updateSettings).toHaveBeenCalledWith(saved);
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledWith(saved));
+    expect(updateSettings).toHaveBeenCalledOnce();
 
     pending.resolve(saved);
     await waitFor(() =>
@@ -3176,6 +3451,7 @@ describe("App", () => {
       },
     });
     render(<App backend={backend({ getQueryTempUsage, clearQueryTemp })} />);
+    startNotebook();
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     fireEvent.click(screen.getByRole("tab", { name: "Storage" }));
     const queryStorage = (
@@ -3231,6 +3507,7 @@ describe("App", () => {
       remainingCacheEntries: 1,
     });
     render(<App backend={backend({ getQueryTempUsage, clearQueryTemp, clearCsvCache })} />);
+    startNotebook();
 
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     fireEvent.click(screen.getByRole("tab", { name: "Storage" }));
@@ -3358,6 +3635,7 @@ describe("App", () => {
   it("opens Copy settings from application settings and updates its summary after save", async () => {
     const updateSettings = vi.fn(async (settings: AppSettings) => settings);
     render(<App backend={backend({ updateSettings })} />);
+    startNotebook();
 
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     fireEvent.click(screen.getByRole("tab", { name: "Copy" }));
@@ -3378,6 +3656,7 @@ describe("App", () => {
         backend={backend({ getSettings: vi.fn().mockRejectedValue(new Error("Corrupt JSON")) })}
       />,
     );
+    startNotebook();
 
     expect(await screen.findByText(/Settings could not be loaded/)).toHaveTextContent(
       "Corrupt JSON",

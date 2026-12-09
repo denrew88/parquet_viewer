@@ -63,6 +63,7 @@ impl TabularSource for StubSource {
             },
             column_count: 1,
             row_group_count: 0,
+            column_labels: None,
             columns: vec![ColumnSchema {
                 name: String::from("value"),
                 logical_type: String::from("Utf8"),

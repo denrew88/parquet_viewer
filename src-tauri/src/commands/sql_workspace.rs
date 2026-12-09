@@ -56,14 +56,34 @@ pub async fn start_sql_query(
         // Inspect the parsed SQL before resolving sessions: an unrelated closed
         // tab must neither invalidate this run nor trigger CSV preparation.
         let identities = crate::query::QueryService::referenced_sql_sources(&request)?;
-        let sources = source_specs(&state, &identities)?
-            .into_iter()
-            .map(|(_, source)| source)
-            .collect();
+        let mut sources = Vec::with_capacity(identities.len());
+        let mut notebook_sources = Vec::with_capacity(identities.len());
+        for identity in &identities {
+            let (source, provenance) = state
+                .documents
+                .with_source(&identity.document_id, &identity.session_id, |source| {
+                    source.query_source_spec().and_then(|spec| {
+                        crate::query::NotebookExecutionSource::capture(
+                            &identity.document_id,
+                            &identity.session_id,
+                            source,
+                        )
+                        .map(|provenance| (spec, provenance))
+                    })
+                })
+                .map_err(document_error)??;
+            sources.push(source);
+            notebook_sources.push(provenance);
+        }
         let run_id = request.run_id.clone();
         let service = state.query_service(&app)?;
         let sql_limit = get_settings(app.clone())?.sql_temp_limit_bytes;
-        let status = service.start_sql(request, sources, sql_limit)?;
+        let status = service.start_sql_with_notebook_sources(
+            request,
+            sources,
+            sql_limit,
+            notebook_sources,
+        )?;
         // A close/profile replacement after source collection must not leave
         // a newly registered job running against a detached session.
         for identity in identities {

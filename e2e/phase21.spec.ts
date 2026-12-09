@@ -1,7 +1,11 @@
 import fs from "node:fs/promises";
 import { selectSettingsCategory } from "./settingsHelpers";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
-import { expectInsideViewport, expectNoHorizontalPageOverflow } from "./helpers";
+import {
+  createEmptyNotebook,
+  expectInsideViewport,
+  expectNoHorizontalPageOverflow,
+} from "./helpers";
 
 async function openDistinct(page: Page) {
   await page.goto("/?mock=parquet&phase21=1");
@@ -253,6 +257,7 @@ test("T-P21-013/015/030/032 cache cap validates decimals, persists and shows eff
   page,
 }, info) => {
   await page.goto("/");
+  await createEmptyNotebook(page);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Application settings", exact: true });
   await selectSettingsCategory(dialog, "Storage");
@@ -299,6 +304,7 @@ test("T-P21-018/024/025 migration preview, cancellation, failure and successful 
   page,
 }, info) => {
   await page.goto("/");
+  await createEmptyNotebook(page);
   await page.evaluate(async () => {
     const url = performance
       .getEntriesByType("resource")

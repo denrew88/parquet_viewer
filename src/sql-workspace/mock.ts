@@ -10,6 +10,7 @@ import {
   type FindQueryMatchResponse,
 } from "../backend";
 import { ctrlArrowTarget } from "../gridSelection";
+import { browserMockFileIdentity } from "../browserMockIdentity";
 import { serializeCopyRows } from "../copy/serializer";
 import type { CopyOptions } from "../copy/model";
 import type { QueryFilter, QuerySearch } from "../query/model";
@@ -45,11 +46,23 @@ const columns: [string, string][] = [
   ...Array.from({ length: 28 }, (_, i): [string, string] => [`추가 속성 ${i + 1}`, "VARCHAR"]),
 ];
 const registered = new Map<string, { opened: OpenedDataFile; descriptor: SqlTableDescriptor }>();
-export function sqlMockOpened(path: string, itemIndex: number): OpenedDataFile {
+const notebookImporters = new WeakMap<SqlWorkspaceBackend, (status: SqlStatus) => SqlStatus>();
+/** Import a saved browser fixture into a fresh runtime result owner. No native API. */
+export function importNotebookMockResult(api: SqlWorkspaceBackend, status: SqlStatus): SqlStatus {
+  const importer = notebookImporters.get(api);
+  if (!importer) throw new Error("Notebook result import is unavailable in this browser double.");
+  return importer(status);
+}
+export function sqlMockOpened(
+  path: string,
+  itemIndex: number,
+  ownerId = "default",
+): OpenedDataFile {
   const archived = path.includes("archive"),
     customer = path.endsWith(".parquet");
-  const documentId = `browser-sql-document-${itemIndex}`,
-    sessionId = `browser-sql-session-${itemIndex}`;
+  const identity = browserMockFileIdentity(ownerId, path, String(itemIndex));
+  const documentId = `browser-sql-document-${identity}`,
+    sessionId = `browser-sql-session-${identity}`;
   const raw = customer
     ? [
         ["고객 번호", "BIGINT"],
@@ -407,7 +420,7 @@ export function createSqlWorkspaceMock(
     }
     return structuredClone(item.status);
   };
-  return {
+  const api: SqlWorkspaceBackend = {
     resultView: {
       async start(runId, resultId, viewId, plan) {
         const result = snapshot(runId, resultId);
@@ -755,4 +768,26 @@ export function createSqlWorkspaceMock(
       return status;
     },
   };
+  notebookImporters.set(api, (saved) => {
+    const previous = saved.resultId ? results.get(saved.resultId) : undefined;
+    const status: SqlStatus = {
+      ...structuredClone(saved),
+      runId: `sql-${crypto.randomUUID()}`,
+      resultId: `result-${crypto.randomUUID()}`,
+      state: "complete",
+      phase: "complete",
+    };
+    results.set(status.resultId!, { ...status, boundary: previous?.boundary ?? false });
+    tasks.set(status.runId, {
+      status,
+      started: performance.now(),
+      delay: 0,
+      fail: false,
+      action: "execute",
+      boundary: previous?.boundary ?? false,
+      large: false,
+    });
+    return status;
+  });
+  return api;
 }

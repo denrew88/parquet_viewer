@@ -1,0 +1,30 @@
+{
+  "productName": "Data Viewer Phase26 Acceptance",
+  "version": "0.26.0",
+  "identifier": "com.denrew88.data-viewer-phase26-acceptance",
+  "mainBinaryName": "data-viewer-phase26-acceptance",
+  "build": {
+    "beforeBuildCommand": "",
+    "beforeBundleCommand": ""
+  },
+  "bundle": {
+    "active": true,
+    "publisher": "denrew88",
+    "targets": ["nsis"],
+    "fileAssociations": [
+      { "ext": ["dvnb"], "name": "DataViewer.Phase26.Acceptance.Notebook", "description": "Data Viewer Notebook (Phase 26 acceptance)", "role": "Editor", "mimeType": "application/vnd.data-viewer.notebook+zip" },
+      { "ext": ["csv"], "name": "DataViewer.Phase26.Acceptance.Csv", "description": "CSV Data File (Phase 26 acceptance)", "role": "Viewer", "mimeType": "text/csv" },
+      { "ext": ["parquet"], "name": "DataViewer.Phase26.Acceptance.Parquet", "description": "Parquet Data File (Phase 26 acceptance)", "role": "Viewer", "mimeType": "application/vnd.apache.parquet" }
+    ],
+    "windows": {
+      "webviewInstallMode": { "type": "skip" },
+      "minimumWebview2Version": null,
+      "nsis": {
+        "installerHooks": "windows/installer-hooks.nsh",
+        "installMode": "currentUser",
+        "displayLanguageSelector": false,
+        "startMenuFolder": "Data Viewer Phase26 Acceptance"
+      }
+    }
+  }
+}

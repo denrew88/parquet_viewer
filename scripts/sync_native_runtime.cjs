@@ -14,6 +14,9 @@ function sync(directory, relative = '') {
     if (name.replaceAll('\\', '/') === 'data/mod.rs') {
       bytes = Buffer.from(bytes.toString('utf8').trimEnd() + '\n\n#[cfg(feature = "polars-csv-provider")]\nmod csv_native_size;\n');
     }
+    if (name.replaceAll('\\', '/') === 'notebook/jupyter.rs') {
+      bytes = Buffer.from(bytes.toString('utf8').replaceAll('../../../src/notebook/', '../../../../../../src/notebook/'));
+    }
     const destination = path.join(target, name);
     fs.mkdirSync(path.dirname(destination), {recursive: true});
     if (!fs.existsSync(destination) || !bytes.equals(fs.readFileSync(destination))) {

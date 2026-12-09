@@ -2,6 +2,7 @@ pub(crate) mod cache_migration;
 pub(crate) mod chart;
 pub(crate) mod chart_image;
 pub(crate) mod column_values;
+pub(crate) mod notebook;
 pub(crate) mod sql_workspace;
 pub(crate) mod storage_folders;
 
@@ -364,6 +365,7 @@ pub struct CloseDocumentResponse {
 
 #[derive(Default)]
 pub struct AppState {
+    pub(crate) notebooks: crate::notebook::service::NotebookManager,
     documents: Arc<DocumentRegistry<DataSource>>,
     pending_opens: PendingOpenQueue,
     next_request_id: AtomicU64,
@@ -381,6 +383,7 @@ pub struct AppState {
 
 impl Drop for AppState {
     fn drop(&mut self) {
+        self.notebooks.cancel_all();
         self.copy_manager.cancel_all();
         self.charts.cancel_all();
         if let Ok(service) = self.query_service.get_mut() {
@@ -583,11 +586,21 @@ impl AppState {
     }
 
     fn open_path(&self, path: impl AsRef<Path>) -> Result<OpenFileResponse, DataError> {
-        let response = self.open_paths(OpenPathsRequest {
-            request_id: self.next_request_id("legacy"),
-            origin: OpenOrigin::Dialog,
-            paths: vec![path.as_ref().to_path_buf()],
-        })?;
+        self.open_path_owned(path, None)
+    }
+    fn open_path_owned(
+        &self,
+        path: impl AsRef<Path>,
+        owner_id: Option<&str>,
+    ) -> Result<OpenFileResponse, DataError> {
+        let response = self.open_paths_owned(
+            OpenPathsRequest {
+                request_id: self.next_request_id("legacy"),
+                origin: OpenOrigin::Dialog,
+                paths: vec![path.as_ref().to_path_buf()],
+            },
+            owner_id,
+        )?;
         let opened = response.opened.into_iter().next().ok_or_else(|| {
             response.failures.into_iter().next().map_or_else(
                 || DataError::invalid_request("No file was opened."),
@@ -601,7 +614,15 @@ impl AppState {
         })
     }
 
-    fn open_paths(&self, mut request: OpenPathsRequest) -> Result<OpenPathsResponse, DataError> {
+    fn open_paths(&self, request: OpenPathsRequest) -> Result<OpenPathsResponse, DataError> {
+        self.open_paths_owned(request, None)
+    }
+    fn open_paths_owned(
+        &self,
+        mut request: OpenPathsRequest,
+        owner_id: Option<&str>,
+    ) -> Result<OpenPathsResponse, DataError> {
+        let owner = crate::notebook::service::normalize_owner(owner_id)?;
         let _admission = self
             .cache_migration
             .admission
@@ -640,7 +661,12 @@ impl AppState {
                 continue;
             }
             first_by_path.insert(key.clone(), item_index);
-            match self.documents.reserve_path(key).map_err(document_error) {
+            let reservation = if owner == "default" {
+                self.documents.reserve_path(key)
+            } else {
+                self.documents.reserve_path_owned(&owner, key)
+            };
+            match reservation.map_err(document_error) {
                 Ok(ReservePath::Existing(document)) => plans.push(OpenPlan::Existing {
                     canonical,
                     document,
@@ -833,8 +859,11 @@ impl AppState {
         format!("{prefix}-{value}")
     }
 
-    pub(crate) fn enqueue_open(&self, request: OpenPathsRequest) {
-        self.pending_opens.push(request);
+    pub(crate) fn enqueue_open(&self, mut request: OpenPathsRequest) {
+        notebook::enqueue_notebooks(self, &mut request.paths);
+        if !request.paths.is_empty() {
+            self.pending_opens.push(request);
+        }
     }
 
     fn take_pending_opens(&self) -> Vec<OpenPathsRequest> {
@@ -1769,25 +1798,32 @@ pub fn clear_csv_cache(
 #[tauri::command]
 pub fn open_data_file(
     path: String,
+    owner_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<OpenFileResponse, DataError> {
-    state.open_path(path)
+    match owner_id {
+        Some(owner) => state.open_path_owned(path, Some(&owner)),
+        None => state.open_path(path),
+    }
 }
 
 #[tauri::command]
 pub fn open_data_paths(
     request: OpenPathsRequest,
+    owner_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<OpenPathsResponse, OpenRequestFailure> {
     let request_id = request.request_id.clone();
     let origin = request.origin;
-    state
-        .open_paths(request)
-        .map_err(|error| OpenRequestFailure {
-            request_id,
-            origin,
-            error,
-        })
+    let response = match owner_id {
+        Some(owner) => state.open_paths_owned(request, Some(&owner)),
+        None => state.open_paths(request),
+    };
+    response.map_err(|error| OpenRequestFailure {
+        request_id,
+        origin,
+        error,
+    })
 }
 
 #[tauri::command]
@@ -1797,20 +1833,35 @@ pub fn take_pending_open_requests(state: State<'_, AppState>) -> Vec<OpenPathsRe
 
 #[tauri::command]
 pub async fn select_data_file(
+    owner_id: Option<String>,
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Option<OpenFileResponse>, DataError> {
+    crate::notebook::service::normalize_owner(owner_id.as_deref())?;
     let selected = pick_data_file(&app).map_err(invalid_request)?;
-    selected.map(|path| state.open_path(path)).transpose()
+    selected
+        .map(|path| match owner_id.as_deref() {
+            Some(owner) => state.open_path_owned(path, Some(owner)),
+            None => state.open_path(path),
+        })
+        .transpose()
 }
 
 #[tauri::command]
 pub async fn select_data_file_paths(
     request_id: String,
+    owner_id: Option<String>,
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Option<OpenPathsResponse>, OpenRequestFailure> {
     let origin = OpenOrigin::Dialog;
+    crate::notebook::service::normalize_owner(owner_id.as_deref()).map_err(|error| {
+        OpenRequestFailure {
+            request_id: request_id.clone(),
+            origin,
+            error,
+        }
+    })?;
     let selected = pick_data_files(&app).map_err(|message| OpenRequestFailure {
         request_id: request_id.clone(),
         origin,
@@ -1819,11 +1870,14 @@ pub async fn select_data_file_paths(
     selected
         .map(|paths| {
             state
-                .open_paths(OpenPathsRequest {
-                    request_id: request_id.clone(),
-                    origin,
-                    paths,
-                })
+                .open_paths_owned(
+                    OpenPathsRequest {
+                        request_id: request_id.clone(),
+                        origin,
+                        paths,
+                    },
+                    owner_id.as_deref(),
+                )
                 .map_err(|error| OpenRequestFailure {
                     request_id,
                     origin,
@@ -2342,6 +2396,60 @@ mod tests {
         )
         .unwrap();
         state.open_path(path).unwrap()
+    }
+
+    #[test]
+    fn notebook_owned_open_paths_keep_same_csv_header_settings_and_sessions_independent() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("shared.csv");
+        std::fs::write(&path, "id,amount\n1,12.5\n2,8.0\n").unwrap();
+        let state = AppState::default();
+        let a = state.open_path_owned(&path, Some("owner-a")).unwrap();
+        let b = state.open_path_owned(&path, Some("owner-b")).unwrap();
+        assert_ne!(a.document_id, b.document_id);
+        assert_ne!(a.session_id, b.session_id);
+        let duplicate = state.open_path_owned(&path, Some("owner-a")).unwrap();
+        assert_eq!(duplicate.document_id, a.document_id);
+        let changed = state
+            .configure_csv(&a.document_id, &a.session_id, HeaderMode::Absent)
+            .unwrap();
+        assert_ne!(changed.session_id, a.session_id);
+        let a_page = state
+            .documents
+            .with_source(&changed.document_id, &changed.session_id, |source| {
+                source.read_page_projected(0, 10, None)
+            })
+            .unwrap()
+            .unwrap();
+        let b_page = state
+            .documents
+            .with_source(&b.document_id, &b.session_id, |source| {
+                source.read_page_projected(0, 10, None)
+            })
+            .unwrap()
+            .unwrap();
+        assert_eq!(a_page.rows[0][0].display.as_deref(), Some("id"));
+        assert_eq!(b_page.rows[0][0].display.as_deref(), Some("1"));
+        assert_eq!(a_page.rows.len(), 3);
+        assert_eq!(b_page.rows.len(), 2);
+        state
+            .documents
+            .close(&changed.document_id, &changed.session_id)
+            .unwrap();
+        assert!(state
+            .documents
+            .with_source(&b.document_id, &b.session_id, |source| source.summary())
+            .is_ok());
+        let physical = canonical_path_key(&std::fs::canonicalize(&path).unwrap());
+        assert!(state
+            .documents
+            .has_open_or_reserved_path(&physical)
+            .unwrap());
+        assert!(state
+            .open_path_owned(&path, Some("bad\nowner"))
+            .unwrap_err()
+            .message
+            .contains("owner"));
     }
 
     fn custom_profile(

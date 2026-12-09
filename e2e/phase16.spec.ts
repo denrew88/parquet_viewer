@@ -19,6 +19,7 @@ interface Phase16Probe {
   readPage: number;
   listDistinctValues: number;
   executeQuery: number;
+  lastQueryId: string | null;
   readQueryPage: number;
   startCopy: number;
   getCopyStatus: number;
@@ -87,6 +88,7 @@ async function installControlledFixture(
         readPage: 0,
         listDistinctValues: 0,
         executeQuery: 0,
+        lastQueryId: null,
         readQueryPage: 0,
         startCopy: 0,
         getCopyStatus: 0,
@@ -163,7 +165,9 @@ async function installControlledFixture(
       const executeQuery = backend.executeQuery.bind(backend);
       backend.executeQuery = async (request) => {
         controlled.executeQuery += 1;
-        return executeQuery(request);
+        const response = await executeQuery(request);
+        controlled.lastQueryId = response.queryId;
+        return response;
       };
       const readQueryPage = backend.readQueryPage.bind(backend);
       backend.readQueryPage = async (request) => {
@@ -530,9 +534,11 @@ test.describe("Phase 16 CSV preparation interaction gate", () => {
     await expect
       .poll(async () => (await phase16Probe(page)).readQueryPage)
       .toBeGreaterThan(directBefore.readQueryPage);
+    const directQueryId = (await phase16Probe(page)).lastQueryId;
+    expect(directQueryId).toBeTruthy();
     await expect(page.getByRole("grid", { name: "Data preview" })).toHaveAttribute(
       "data-query-id",
-      /frontend-query-/,
+      directQueryId!,
     );
     await expect(page.getByLabel("Page navigation")).toHaveAttribute("aria-busy", "false");
     await expect(page.getByRole("gridcell", { name: "Kim, Mina", exact: true })).toBeVisible();

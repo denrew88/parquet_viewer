@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { selectSettingsCategory } from "./settingsHelpers";
-import { openMockFile } from "./helpers";
+import { createEmptyNotebook, openMockFile } from "./helpers";
 import fs from "node:fs/promises";
 
-type CsvQueryProbe = { executeQuery: number; readQueryPage: number };
+type CsvQueryProbe = { executeQuery: number; readQueryPage: number; lastQueryId: string | null };
 
 async function installCsvQueryProbe(page: Page): Promise<void> {
   await page.evaluate(async () => {
@@ -16,12 +16,14 @@ async function installCsvQueryProbe(page: Page): Promise<void> {
       `import(${JSON.stringify(backendUrl)})`,
     )) as typeof import("../src/backend");
     const backend = module.browserMockBackend;
-    const probe: CsvQueryProbe = { executeQuery: 0, readQueryPage: 0 };
+    const probe: CsvQueryProbe = { executeQuery: 0, readQueryPage: 0, lastQueryId: null };
     Reflect.set(window, "__csvQueryProbe", probe);
     const executeQuery = backend.executeQuery.bind(backend);
     backend.executeQuery = async (request) => {
       probe.executeQuery += 1;
-      return executeQuery(request);
+      const response = await executeQuery(request);
+      probe.lastQueryId = response.queryId;
+      return response;
     };
     const readQueryPage = backend.readQueryPage.bind(backend);
     backend.readQueryPage = async (request) => {
@@ -145,7 +147,9 @@ test("blocks filter work while cold CSV preparation is running and enables it at
   await popover.getByRole("button", { name: "Apply" }).click();
   await expect(page.getByLabel("Active filters")).toContainText("name contains Kim, Mina");
   await expect.poll(async () => (await csvQueryProbe(page)).readQueryPage).toBeGreaterThan(0);
-  await expect(grid).toHaveAttribute("data-query-id", /frontend-query-/);
+  const queryId = (await csvQueryProbe(page)).lastQueryId;
+  expect(queryId).toBeTruthy();
+  await expect(grid).toHaveAttribute("data-query-id", queryId!);
   await expect(page.getByLabel("Active filters")).toContainText("name contains Kim, Mina");
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect((await csvQueryProbe(page)).executeQuery).toBe(1);
@@ -154,6 +158,7 @@ test("blocks filter work while cold CSV preparation is running and enables it at
 test("opens multiple browserMock documents and retains independent view tabs", async ({ page }) => {
   test.setTimeout(60_000);
   await page.goto("/");
+  await createEmptyNotebook(page);
   await expect(page.getByRole("heading", { name: "No file open" })).toBeVisible();
   await expect(page.getByText("No files open")).toBeVisible();
 
@@ -264,6 +269,7 @@ test("runs explicit find, cycles sort, and applies a column filter popover", asy
 
 test("validates application settings and storage controls", async ({ page }) => {
   await page.goto("/");
+  await createEmptyNotebook(page);
   await page.getByRole("button", { name: "Settings" }).click();
   const dialog = page.getByRole("dialog", { name: "Application settings" });
   await expect(dialog).toBeVisible();

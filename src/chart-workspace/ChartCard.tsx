@@ -198,11 +198,17 @@ export function ChartCard({
       data-x-scale={display?.xScale}
       data-y-scale={display?.yScale}
       onClick={(event) => {
-        if (!(event.target instanceof Element) || event.target.closest(".chart-plot-frame, dialog"))
+        if (
+          event.defaultPrevented ||
+          !(event.target instanceof Element) ||
+          !event.currentTarget.contains(event.target) ||
+          event.target.closest(
+            ".chart-zoom-surface, .chart-plot, [role='img'], dialog, [role='dialog'], button, input, select, textarea, a, label, summary, [contenteditable]:not([contenteditable='false']), [role='button'], [role='separator'], [draggable='true']",
+          )
+        )
           return;
         onSelect();
-        if (!event.target.closest("button, input, select, textarea, a, [role='separator']"))
-          event.currentTarget.focus({ preventScroll: true });
+        event.currentTarget.focus({ preventScroll: true });
       }}
       onContextMenu={(event) => {
         if (

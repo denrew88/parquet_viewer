@@ -1,5 +1,14 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
+/** Explicit analysis setup for tests that need an empty Notebook, not welcome. */
+export async function createEmptyNotebook(page: Page): Promise<void> {
+  await page
+    .getByTestId("notebook-sidebar")
+    .getByRole("button", { name: "New notebook", exact: true })
+    .click();
+  await expect(page.locator(".notebook-runtime:not([hidden])")).toBeVisible();
+}
+
 export async function setMockScenario(page: Page, scenario: string): Promise<void> {
   await page.evaluate((value) => {
     window.history.replaceState(null, "", `/?mock=${value}`);

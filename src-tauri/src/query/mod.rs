@@ -11,5 +11,9 @@ pub use engine::column_values::{
     StartColumnValuesRequest,
 };
 pub use engine::sql_workspace::try_run_sql_worker_from_args;
+pub(crate) use engine::sql_workspace::{
+    NotebookExecutionSource, SqlNotebookLease, StagedNotebookSql,
+};
+pub(crate) use engine::NotebookFilePlanLease;
 #[allow(unused_imports)]
 pub use engine::{CsvPreparationState, CsvPreparationStatus, QueryService};

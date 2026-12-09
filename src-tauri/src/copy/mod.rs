@@ -54,6 +54,19 @@ impl ClipboardWriter for TauriClipboardWriter {
 /// replace this adapter with a format-specific hyperslab/row-group implementation
 /// without changing operation, staging, cancellation, or clipboard atomicity.
 pub trait CopyRowReader: Send + Sync + 'static {
+    fn notebook_execution_sources(&self) -> Vec<crate::query::NotebookExecutionSource> {
+        self.notebook_source()
+            .map(|source| source.execution_sources().to_vec())
+            .unwrap_or_default()
+    }
+    /// Immutable native batches for notebook persistence. Unlike display pages,
+    /// this lease preserves Arrow precision and remains readable after UI release.
+    fn notebook_source(
+        &self,
+    ) -> Option<Arc<dyn crate::data::notebook_snapshot::NotebookBatchSource>> {
+        None
+    }
+
     /// Resolve display headers independently from projection IDs. SQL results
     /// can have duplicate labels while each projected column remains unique.
     fn column_headers(&self, columns: &[String]) -> Result<Vec<String>, DataError> {
@@ -78,6 +91,46 @@ pub trait CopyRowReader: Send + Sync + 'static {
 
     fn validate_current(&self) -> Result<(), DataError> {
         Ok(())
+    }
+}
+
+pub(crate) struct NotebookProvenanceReader {
+    inner: Arc<dyn CopyRowReader>,
+    sources: Vec<crate::query::NotebookExecutionSource>,
+}
+impl NotebookProvenanceReader {
+    pub(crate) fn new(
+        inner: Arc<dyn CopyRowReader>,
+        sources: Vec<crate::query::NotebookExecutionSource>,
+    ) -> Self {
+        Self { inner, sources }
+    }
+}
+impl CopyRowReader for NotebookProvenanceReader {
+    fn notebook_execution_sources(&self) -> Vec<crate::query::NotebookExecutionSource> {
+        self.sources.clone()
+    }
+    fn notebook_source(
+        &self,
+    ) -> Option<Arc<dyn crate::data::notebook_snapshot::NotebookBatchSource>> {
+        self.inner.notebook_source()
+    }
+    fn column_headers(&self, columns: &[String]) -> Result<Vec<String>, DataError> {
+        self.inner.column_headers(columns)
+    }
+    fn validate_staging_bytes(&self, total: u64) -> Result<(), DataError> {
+        self.inner.validate_staging_bytes(total)
+    }
+    fn read_rows(
+        &self,
+        offset: u64,
+        limit: usize,
+        columns: &[String],
+    ) -> Result<DataPage, DataError> {
+        self.inner.read_rows(offset, limit, columns)
+    }
+    fn validate_current(&self) -> Result<(), DataError> {
+        self.inner.validate_current()
     }
 }
 

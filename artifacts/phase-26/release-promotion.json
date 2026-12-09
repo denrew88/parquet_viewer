@@ -1,0 +1,27 @@
+{
+  "promotedOn": "2026-12-09",
+  "phase": 26,
+  "version": "0.26.0",
+  "binary": "src-tauri/target/release/data-viewer.exe",
+  "bytes": 65751552,
+  "sha256": "76BA75700ECBB93D52D064304BAF874BEFD4B9E7A50A1BB7049D1F4CF9649967",
+  "previousSha256": "176B5037FED2F67F8C518BB66B10988B43F07426FA8A61643CEC650B14F3F07E",
+  "previousReceipt": "artifacts/phase-25/release-promotion.json",
+  "previousBinary": "src-tauri/target/release/rollback/phase-25-176b5037/data-viewer.exe",
+  "testedSource": "src-tauri/target/release/candidates/phase-26-notebook-friendly-final/data-viewer.exe",
+  "operation": "Explicit user-approved local EXE promotion; staged byte-identical copy and atomic replacement; no rebuild",
+  "validation": {
+    "frontendUniquePassed": 1152,
+    "browserApplicableUniquePassed": 456,
+    "browserExistingSkipped": 6,
+    "independentReview": "artifacts/phase-26/multi-notebook/friendly-ui/90-review.md",
+    "nativeReport": ".tmp/phase-26/multi-notebook/friendly-ui/native/3ff60fb7-cdde-4c2a-ac8d-8eee507c24c7/results.json",
+    "native": "pass on identical promoted bytes",
+    "offlineHtml": "pass on identical promoted bytes",
+    "promotionHashVerified": true
+  },
+  "phaseStatus": "in progress; separate manual OS-drop, installed association and additional DPI gates remain",
+  "distribution": "Local formal release path only; no installer build or external publication",
+  "sourceDuplicateRemoved": false,
+  "sourceRetentionReason": "Preserve the running validated candidate user-review window and reproducible native evidence."
+}

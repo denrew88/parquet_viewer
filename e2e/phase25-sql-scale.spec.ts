@@ -366,6 +366,19 @@ test("Phase 25 SQL scale T-P25-108/112/114 charts a large SQL selection without 
   expect(firstRowBounds.y + firstRowBounds.height).toBeLessThanOrEqual(
     resultBounds.y + resultBounds.height + 1,
   );
+  const layoutFolder = path.resolve(
+    `.tmp/phase-26/multi-notebook/ui/layout-regression/${info.project.name}`,
+  );
+  await mkdir(layoutFolder, { recursive: true });
+  await page.screenshot({ path: path.join(layoutFolder, "large-result-ready.png") });
+  await writeFile(
+    path.join(layoutFolder, "large-result-ready-geometry.json"),
+    JSON.stringify(
+      { regions: resultGeometry, grid: resultBounds, firstRow: firstRowBounds },
+      null,
+      2,
+    ),
+  );
   await result
     .locator('[role="columnheader"][data-column-index="0"]')
     .getByText("value", { exact: true })

@@ -136,6 +136,9 @@ pub struct FileSummary {
     pub column_count: usize,
     pub row_group_count: usize,
     pub columns: Vec<ColumnSchema>,
+    /// Stable runtime keys can differ from exact original Parquet labels.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub column_labels: Option<std::collections::BTreeMap<String, String>>,
     pub row_groups: Vec<RowGroupSummary>,
     pub csv_metadata: Option<CsvMetadata>,
     pub format_details: Vec<FormatDetailsSection>,
@@ -181,7 +184,7 @@ pub struct RowGroupSummary {
     pub statistics_column_count: usize,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ValueKind {
     Null,
@@ -200,7 +203,7 @@ pub enum ValueKind {
     Unsupported,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum DataValueState {
     Valid,
@@ -209,15 +212,15 @@ pub enum DataValueState {
     Invalid,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CellDiagnostic {
     pub code: String,
     pub message: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DataValue {
     pub kind: ValueKind,
     pub display: Option<String>,
